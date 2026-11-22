@@ -12,6 +12,7 @@ struct ExpensesView: View {
     @Environment(Period.self) private var period
     @Environment(Toaster.self) private var toaster
     @State private var exps: [J] = []
+    @State private var upcoming: [J] = []
     @State private var loading = false
     @State private var adding = false
     @State private var toDelete: J?
@@ -50,13 +51,18 @@ struct ExpensesView: View {
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                 .listRowBackground(Color.clear)
             }
-            if exps.isEmpty && !loading {
+            if exps.isEmpty && upcoming.isEmpty && !loading {
                 Section { EmptyNote(text: "ما فيه مصاريف في هالفترة", icon: "creditcard").listRowBackground(Color.clear) }
             }
-            if !fixed.isEmpty {
+            if !fixed.isEmpty || !upcoming.isEmpty {
                 Section {
                     ForEach(fixed.indices, id: \.self) { i in row(fixed[i]) }
-                } header: { secHeader("المصاريف الثابتة", fixedT) }
+                    ForEach(upcoming.indices, id: \.self) { i in row(upcoming[i], coming: true) }
+                } header: { secHeader("المصاريف الثابتة", fixedT) } footer: {
+                    if !upcoming.isEmpty {
+                        Text("الرمادية جاية آخر يوم في الشهر (\(money(upcoming.reduce(0) { $0 + $1["amount"].double })) ر.ع)، وما تنحسب في المصاريف والربح لين يجي يومها.")
+                    }
+                }
             }
             if !other.isEmpty {
                 Section {
@@ -102,9 +108,10 @@ struct ExpensesView: View {
         .textCase(nil)
     }
 
-    private func row(_ r: J) -> some View {
+    private func row(_ r: J, coming: Bool = false) -> some View {
         Button { editing = r } label: {
             HStack {
+                if coming { Image(systemName: "clock").font(.caption).foregroundStyle(.secondary) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(r["category"].string).font(.subheadline.weight(.semibold)).foregroundStyle(Color.primary)
                     Text(r["expense_date"].string + (r["paid_from"].string == "cash" ? " · كاش" : r["paid_from"].string == "custody" ? " · من العهدة" : " · تحويل") + (r["note"].string.isEmpty ? "" : " · \(r["note"].string)")).font(.caption).foregroundStyle(.secondary)
@@ -113,6 +120,7 @@ struct ExpensesView: View {
                 Text(money(r["amount"])).font(.headline).monospacedDigit().foregroundStyle(Color.primary)
                 Image(systemName: "chevron.left").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
             }
+            .opacity(coming ? 0.5 : 1)
         }
         .swipeActions {
             Button(role: .destructive) { toDelete = r } label: { Label("احذف", systemImage: "trash") }
@@ -123,7 +131,7 @@ struct ExpensesView: View {
     private func load() async {
         loading = true
         defer { loading = false }
-        if let r = try? await API.shared.get("range", ["from": period.fromStr, "to": period.toStr]) { exps = r["exps"].array }
+        if let r = try? await API.shared.get("range", ["from": period.fromStr, "to": period.toStr]) { exps = r["exps"].array; upcoming = r["upcoming"].array }
     }
 
     private func delete(_ r: J) async {

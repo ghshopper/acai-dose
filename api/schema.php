@@ -299,4 +299,12 @@ function create_schema(): void {
         q("UPDATE expenses SET amount = 1010 WHERE expense_date = '2026-10-01' AND note = 'إجمالي مشتريات الأغراض للشهر'");
         q("INSERT INTO settings (k, v) VALUES ('karak_oct_fix', '1')");
     }
+    // 22 Nov: fixed monthly costs count on the month's last day (shown from the 1st as coming up)
+    if (!q("SELECT 1 FROM settings WHERE k = 'fixed_month_end'")->fetch()) {
+        foreach (q("SELECT id, expense_date FROM expenses WHERE note LIKE 'شهري%' OR note = 'إجمالي المصاريف الثابتة للشهر'")->fetchAll() as $r) {
+            $end = date('Y-m-t', strtotime($r['expense_date']));
+            if ($r['expense_date'] !== $end) q('UPDATE expenses SET expense_date = ? WHERE id = ?', [$end, (int)$r['id']]);
+        }
+        q("INSERT INTO settings (k, v) VALUES ('fixed_month_end', '1')");
+    }
 }

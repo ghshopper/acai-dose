@@ -363,12 +363,12 @@ function drawApps({ apps }) {
       <button class="btn" type="submit">أضف</button>
       <div class="err" id="aerr" role="alert"></div>
     </form>
-    ${exps.length ? `<div class="card" style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:18px;margin-top:14px">
+    ${exps.length || upcoming.length ? `<div class="card" style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:18px;margin-top:14px">
       <div><div style="font-weight:700;opacity:.7">المجموع</div><div class="num" style="font-size:26px;font-weight:800">${money(total)}</div></div>
       <div><div style="font-weight:700;opacity:.7">الثابتة</div><div class="num" style="font-size:22px;font-weight:800">${money(fixedT)}</div><div style="opacity:.6;font-size:13px">${total ? Math.round(fixedT / total * 100) : 0}%</div></div>
       <div><div style="font-weight:700;opacity:.7">الثانية</div><div class="num" style="font-size:22px;font-weight:800">${money(total - fixedT)}</div><div style="opacity:.6;font-size:13px">${total ? Math.round((total - fixedT) / total * 100) : 0}%</div></div>
     </div>
-    ${fixed.length ? `<h3 class="lal">المصاريف الثابتة</h3>${expTable(fixed)}` : ''}
+    ${fixed.length || upcoming.length ? `<h3 class="lal">المصاريف الثابتة</h3>${fixed.length ? expTable(fixed) : ''}${upcoming.length ? `<div class="card" style="padding:14px 18px;margin-top:8px;opacity:.75"><div style="font-weight:800;margin-bottom:6px">جاية آخر الشهر (${money(upcoming.reduce((s, r) => s + +r.amount, 0))}) · ما انحسبت للحين</div>${upcoming.map(r => `<div style="display:flex;justify-content:space-between;gap:10px"><span>${esc(r.category)} · ${esc((r.note || '').replace(/^شهري · /, ''))}</span><span class="num">${money(r.amount)} · ${r.expense_date}</span></div>`).join('')}</div>` : ''}` : ''}
     ${other.length ? `<h3 class="lal">المصاريف الثانية</h3>${expTable(other)}` : ''}` : '<h3 class="lal">السجل</h3><div class="card empty">ما فيه مصاريف مسجلة في هالفترة</div>'}`;
   drawRecurring(cats);
   let editing = null;   // the expense being changed, or null when adding

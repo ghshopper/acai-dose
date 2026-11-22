@@ -35,10 +35,9 @@ function daily_jobs(): void {
         set_setting('jobs_day', date('Y-m-d'));
         $month = date('Y-m'); $dom = (int)date('j'); $last = (int)date('t');
         foreach (q("SELECT * FROM recurring_expenses WHERE active = 1 AND (last_month IS NULL OR last_month < ?)", [$month])->fetchAll() as $r) {
-            $d = min(max(1, (int)$r['day_of_month']), $last);
-            if ($dom < $d) continue;
+            // Added on the 1st so it shows as coming up, but dated the month's last day so it counts then
             q("INSERT INTO expenses (expense_date, category, amount, note, created_at, paid_from) VALUES (?,?,?,?,?,?)",
-              [sprintf('%s-%02d', $month, $d), $r['category'], $r['amount'], clean('شهري' . ($r['note'] ? ' · ' . $r['note'] : ''), 120), now(), $r['paid_from']]);
+              [sprintf('%s-%02d', $month, $last), $r['category'], $r['amount'], clean('شهري' . ($r['note'] ? ' · ' . $r['note'] : ''), 120), now(), $r['paid_from']]);
             ext_emit('expense', (int)db()->lastInsertId(), 'created');
             q('UPDATE recurring_expenses SET last_month = ? WHERE id = ?', [$month, (int)$r['id']]);
         }
@@ -90,7 +89,7 @@ function accounts_data(): array {
     $bal = [];
     foreach ($accts as $x) $bal[$x['k']] = ['k' => $x['k'], 'name' => $x['name'], 'opening' => (float)$x['opening'], 'card' => 0.0, 'payouts' => 0.0, 'in' => 0.0, 'out' => 0.0, 'expenses' => 0.0];
     $bal['main']['card'] = (float)(q("SELECT COALESCE(SUM(total), 0) s FROM orders WHERE payment = 'card' AND status <> 'cancelled'")->fetch()['s'] ?? 0);
-    $bal['main']['expenses'] = (float)(q("SELECT COALESCE(SUM(amount), 0) s FROM expenses WHERE paid_from = 'bank'")->fetch()['s'] ?? 0);
+    $bal['main']['expenses'] = (float)(q("SELECT COALESCE(SUM(amount), 0) s FROM expenses WHERE paid_from = 'bank' AND expense_date <= ?", [date('Y-m-d')])->fetch()['s'] ?? 0);
     $acc = fn($k) => isset($bal[$k]) ? $k : 'main';
     foreach (q('SELECT acct, SUM(amount) s FROM channel_payouts GROUP BY acct')->fetchAll() as $r) $bal[$acc($r['acct'])]['payouts'] += (float)$r['s'];
     foreach (q('SELECT acct, kind, SUM(amount) s FROM bank_moves GROUP BY acct, kind')->fetchAll() as $r) $bal[$acc($r['acct'])][$r['kind'] === 'out' ? 'out' : 'in'] += (float)$r['s'];
@@ -758,7 +757,12 @@ case 'range':
     $exps = q('SELECT * FROM expenses WHERE expense_date BETWEEN ? AND ? ORDER BY expense_date DESC, id DESC', [$from, $to])->fetchAll();
     foreach ($apps as &$r) { foreach (['gross', 'commission', 'commission_pct'] as $k) $r[$k] = (float)$r[$k]; $r['id'] = (int)$r['id']; $r['orders_count'] = $r['orders_count'] === null ? null : (int)$r['orders_count']; }
     foreach ($exps as &$r) { $r['amount'] = (float)$r['amount']; $r['id'] = (int)$r['id']; }
-    out(['orders' => array_map('order_row', $orders), 'apps' => $apps, 'exps' => $exps, 'channels' => channel_list()]);
+    unset($r);
+    // Fixed monthly costs still to come this month (dated the last day): shown, not yet counted
+    $upcoming = q("SELECT * FROM expenses WHERE expense_date > ? AND expense_date <= ? AND note LIKE 'شهري%' ORDER BY amount DESC", [$to, date('Y-m-t', strtotime($to))])->fetchAll();
+    foreach ($upcoming as &$r) { $r['amount'] = (float)$r['amount']; $r['id'] = (int)$r['id']; }
+    unset($r);
+    out(['orders' => array_map('order_row', $orders), 'apps' => $apps, 'exps' => $exps, 'upcoming' => $upcoming, 'channels' => channel_list()]);
 
 case 'add_sale':
     $post(); need('owner');

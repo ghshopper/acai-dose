@@ -131,7 +131,9 @@ struct SummaryView: View {
                 Circle().fill(Color.heroBG2).frame(width: 190, height: 190).offset(x: -60, y: -70)
             }
             .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+            .allowsHitTesting(false)   // the decorative circle pokes out above the card and was eating taps on «اليوم»
         }
+        .contentShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
     }
 
     private func mini(_ label: String, _ value: String) -> some View {

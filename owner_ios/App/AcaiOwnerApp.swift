@@ -64,8 +64,13 @@ struct RootView: View {
         gate = .loading
         do {
             let r = try await API.shared.get("me")
-            gate = r["role"].string == "owner" ? .signedIn : .signedOut
-        } catch let e as APIError where e.code == "network" {
+            if r["role"].string == "owner" {
+                await API.shared.upgradeToToken()
+                gate = .signedIn
+            } else {
+                gate = .signedOut
+            }
+        } catch let e as APIError where e.code == "network" || e.code.hasPrefix("http_5") || e.code == "server_error" {
             gate = .offline(errText(e))
         } catch {
             gate = .signedOut

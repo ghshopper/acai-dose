@@ -67,8 +67,9 @@ struct LoginView: View {
         busy = true; err = ""
         defer { busy = false }
         do {
-            let r = try await API.shared.post("login", ["username": user.trimmingCharacters(in: .whitespaces), "password": pass])
+            let r = try await API.shared.post("login", ["username": user.trimmingCharacters(in: .whitespaces), "password": pass, "app": "owner-ios"])
             if r["role"].string == "owner" {
+                if !r["token"].string.isEmpty { API.shared.saveToken(r["token"].string) }
                 Haptics.notify(.success)
                 await Live.shared.ensureKey()
                 onLogin()

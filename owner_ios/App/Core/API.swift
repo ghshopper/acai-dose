@@ -1,4 +1,5 @@
 import Foundation
+import Security
 
 /// A loosely typed JSON value. The API returns numbers as numbers or strings depending on the database,
 /// so reading through this keeps every screen tolerant (same idea as the Flutter app's dynamic maps).
@@ -7,7 +8,12 @@ struct J: Hashable {
 
     init(_ raw: Any?) { self.raw = (raw is NSNull) ? nil : raw }
 
-    subscript(_ key: String) -> J { J((raw as? [String: Any])?[key]) }
+    /// Looks the key up in place: casting to [String: Any] copied the whole object on every read, which made long lists slow.
+    subscript(_ key: String) -> J {
+        guard let raw else { return J(nil) }
+        if let d = raw as AnyObject as? NSDictionary { return J(d.object(forKey: key)) }
+        return J(nil)
+    }
 
     var array: [J] { (raw as? [Any])?.map { J($0) } ?? [] }
     var dict: [String: J] { ((raw as? [String: Any]) ?? [:]).mapValues { J($0) } }
@@ -33,7 +39,13 @@ struct J: Hashable {
         guard let x = a.raw, let y = b.raw else { return a.raw == nil && b.raw == nil }
         return NSDictionary(dictionary: ["v": x]).isEqual(to: ["v": y])
     }
-    func hash(into h: inout Hasher) { h.combine(string) }
+    func hash(into h: inout Hasher) {
+        // Rows usually have an id; without one fall back to the text value (objects and lists hash by size)
+        let id = self["id"]
+        if !id.isNull { h.combine(id.string); return }
+        if let d = raw as AnyObject as? NSDictionary { h.combine(d.count); h.combine(self["name"].string); h.combine(self["month"].string); h.combine(self["k"].string); return }
+        h.combine(string)
+    }
 }
 
 struct APIError: Error, LocalizedError {
@@ -74,7 +86,26 @@ let kErrors: [String: String] = [
 func errText(_ code: String) -> String { kErrors[code] ?? "صار خطأ، جرب مرة ثانية" }
 func errText(_ e: Error) -> String { (e as? APIError).map { errText($0.code) } ?? errText("") }
 
-/// Client for api/api.php that keeps the login session cookie (like the web pages).
+/// The app's sign-in token per shop, kept in the Keychain (survives updates; never expires on its own).
+enum TokenStore {
+    private static func key(_ b: Biz) -> String { "token." + b.rawValue }
+    static func get(_ b: Biz) -> String? {
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: key(b),
+                                kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
+        var out: AnyObject?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
+        return String(data: d, encoding: .utf8)
+    }
+    static func set(_ b: Biz, _ t: String?) {
+        let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: key(b)]
+        SecItemDelete(base as CFDictionary)
+        guard let t, let d = t.data(using: .utf8) else { return }
+        var add = base; add[kSecValueData as String] = d; add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        SecItemAdd(add as CFDictionary, nil)
+    }
+}
+
+/// Client for api/api.php: signs in with the app token (falls back to the old session cookie).
 final class API {
     static let shared = API()
     /// The shop on screen decides the address and which saved login is used.
@@ -87,7 +118,9 @@ final class API {
         cfg.httpShouldSetCookies = false
         cfg.httpCookieAcceptPolicy = .never
         cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
-        cfg.timeoutIntervalForRequest = 15
+        cfg.timeoutIntervalForRequest = 20
+        cfg.waitsForConnectivity = false
+        cfg.httpMaximumConnectionsPerHost = 6
         session = URLSession(configuration: cfg)
     }
 
@@ -101,7 +134,17 @@ final class API {
         try await send(action, body: nil, query: query, biz: b)
     }
 
-    func clearSession() { cookie = nil }
+    func clearSession() { cookie = nil; TokenStore.set(biz, nil) }
+
+    var hasToken: Bool { TokenStore.get(biz) != nil }
+    var hasCookie: Bool { cookie != nil }
+    func saveToken(_ t: String) { TokenStore.set(biz, t) }
+
+    /// Signed in by the old cookie: swap it for a token once, so later the server can't log us out.
+    func upgradeToToken() async {
+        guard !hasToken, hasCookie else { return }
+        if let r = try? await post("app_token", ["app": "owner-ios"]), !r["token"].string.isEmpty { saveToken(r["token"].string) }
+    }
 
     func get(_ action: String, _ query: [String: String] = [:]) async throws -> J {
         try await send(action, body: nil, query: query)
@@ -118,7 +161,9 @@ final class API {
         comps.queryItems = [URLQueryItem(name: "a", value: action)] + query.map { URLQueryItem(name: $0.key, value: $0.value) }
         var req = URLRequest(url: comps.url!)
         req.setValue("AcaiDoseOwner/2.0 (iOS)", forHTTPHeaderField: "User-Agent")
-        if let c = UserDefaults.standard.string(forKey: b.cookieKey) { req.setValue(c, forHTTPHeaderField: "Cookie") }
+        let token = TokenStore.get(b)
+        if let token { req.setValue(token, forHTTPHeaderField: "X-Auth-Token") }
+        else if let c = UserDefaults.standard.string(forKey: b.cookieKey) { req.setValue(c, forHTTPHeaderField: "Cookie") }
         if let body {
             req.httpMethod = "POST"
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -127,7 +172,7 @@ final class API {
         let data: Data, resp: URLResponse
         do { (data, resp) = try await session.data(for: req) } catch { throw APIError(code: "network") }
         let http = resp as? HTTPURLResponse
-        if b == biz { keepCookie(http) }
+        if b == biz && token == nil { keepCookie(http) }
         let json = J(try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]))
         let status = http?.statusCode ?? 0
         if status >= 400 {
@@ -150,14 +195,15 @@ final class API {
 func money(_ v: Double) -> String { String(format: "%.3f", v) }
 func money(_ v: J) -> String { money(v.double) }
 
-func ymd(_ d: Date) -> String {
+private let ymdFormatter: DateFormatter = {
     let f = DateFormatter()
     f.calendar = Calendar(identifier: .gregorian)
     f.locale = Locale(identifier: "en_US_POSIX")
     f.timeZone = TimeZone(identifier: "Asia/Muscat")
     f.dateFormat = "yyyy-MM-dd"
-    return f.string(from: d)
-}
+    return f
+}()
+func ymd(_ d: Date) -> String { ymdFormatter.string(from: d) }
 
 var muscat: Calendar {
     var c = Calendar(identifier: .gregorian)
@@ -166,13 +212,14 @@ var muscat: Calendar {
 }
 
 /// "2026-10-24 14:05:11" → Date (shop time)
-func parseStamp(_ s: String) -> Date? {
+private let stampFormatter: DateFormatter = {
     let f = DateFormatter()
     f.locale = Locale(identifier: "en_US_POSIX")
     f.timeZone = TimeZone(identifier: "Asia/Muscat")
     f.dateFormat = "yyyy-MM-dd HH:mm:ss"
-    return f.date(from: s)
-}
+    return f
+}()
+func parseStamp(_ s: String) -> Date? { stampFormatter.date(from: s) }
 
 func shortNumber(_ v: Double) -> String {
     v == v.rounded() ? String(Int(v)) : String(v)

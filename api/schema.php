@@ -58,6 +58,9 @@ function create_schema(): void {
         "CREATE TABLE IF NOT EXISTS ext_events (
             id $id, kind VARCHAR(12) NOT NULL, ref_id INT NOT NULL, action VARCHAR(10) NOT NULL, data MEDIUMTEXT NOT NULL,
             created_at DATETIME NOT NULL, pushed_at DATETIME NULL, tries INT NOT NULL DEFAULT 0, next_try DATETIME NULL, last_error VARCHAR(200) NULL)$eng",
+        // Long-lived sign-ins for the phone apps (only a hash of the token is kept)
+        "CREATE TABLE IF NOT EXISTS api_tokens (
+            id $id, user_id INT NOT NULL, token_hash CHAR(64) NOT NULL, label VARCHAR(40) NULL, created_at DATETIME NOT NULL, last_used DATETIME NULL)$eng",
         // Money the owner hands to the buyer (an employee who shops for supplies) to pay invoices from
         "CREATE TABLE IF NOT EXISTS custody_moves (
             id $id, user_id INT NOT NULL, amount DECIMAL(10,3) NOT NULL, move_date DATE NOT NULL, note VARCHAR(120) NULL, created_at DATETIME NOT NULL)$eng",

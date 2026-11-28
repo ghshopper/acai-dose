@@ -5,7 +5,7 @@ date_default_timezone_set('Asia/Muscat');
 // tables (same names with a kd_ prefix), so menus, sales, staff and customers never mix.
 define('BIZ', (preg_match('~^/karak(/|$)~', (string)parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH)) || getenv('ACAI_TEST_BIZ') === 'karak') ? 'karak' : 'acai');
 define('SHOP_PHONE', BIZ === 'karak' ? '+96898558386' : '+96872612311');   // shop number: WhatsApp button default, wallet cards
-const BIZ_TABLES = 'invoice_items|invoices|recurring_expenses|custody_moves|ext_events|channel_payouts|bank_moves|users|products|orders|day_counters|channel_commissions|channel_sales|expenses|hits|ingredients|recipe_items|purchases|stock_counts|toppings|customers|settings|wallet_devices|wallet_regs';
+const BIZ_TABLES = 'api_tokens|invoice_items|invoices|recurring_expenses|custody_moves|ext_events|channel_payouts|bank_moves|users|products|orders|day_counters|channel_commissions|channel_sales|expenses|hits|ingredients|recipe_items|purchases|stock_counts|toppings|customers|settings|wallet_devices|wallet_regs';
 /** Points table names in a statement at this shop's tables. */
 function tp(string $sql): string {
     if (BIZ === 'acai') return $sql;
@@ -53,6 +53,15 @@ function body(): array {
     return is_array($j) ? $j : [];
 }
 
+/** Session files live in a private folder: the host's shared one is emptied by other sites' cleanup, which logged people out. */
+function session_dir(): string {
+    $outside = dirname(__DIR__, 3) . '/acai-sessions';
+    $dir = (is_dir($outside) || @mkdir($outside, 0700, true)) && is_writable($outside) ? $outside : dirname(__DIR__) . '/sessions';
+    if (!is_dir($dir)) @mkdir($dir, 0700, true);
+    if (str_starts_with($dir, dirname(__DIR__)) && !is_file("$dir/.htaccess")) @file_put_contents("$dir/.htaccess", "Require all denied\n");
+    return $dir;
+}
+
 function start_session(): void {
     if (session_status() === PHP_SESSION_ACTIVE) return;
     session_name(BIZ === 'karak' ? 'kd_sid' : 'acai_sid');
@@ -61,19 +70,51 @@ function start_session(): void {
         'httponly' => true, 'samesite' => 'Strict',
     ]);
     ini_set('session.gc_maxlifetime', (string)(60 * 60 * 24 * 30));
+    $old = session_save_path(); $old = substr($old, (int)strrpos(';' . $old, ';'));
+    $d = session_dir(); if (is_writable($d)) session_save_path($d);
     session_start();
+    // Moving to the private folder must not log anyone out: pick up a session still in the old folder
+    if (empty($_SESSION) && $old && $old !== $d && preg_match('/^[A-Za-z0-9,-]{20,128}$/', session_id())) {
+        $f = rtrim($old, '/') . '/sess_' . session_id();
+        if (is_readable($f) && ($raw = @file_get_contents($f)) !== false && $raw !== '') @session_decode($raw);
+    }
+}
+
+/** The app's sign-in token from the request (X-Auth-Token, or Authorization: Bearer). */
+function auth_token(): string {
+    $t = $_SERVER['HTTP_X_AUTH_TOKEN'] ?? '';
+    if ($t === '' && preg_match('/^Bearer\s+(\S+)$/', $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '', $m)) $t = $m[1];
+    return preg_match('/^[A-Za-z0-9_-]{32,128}$/', $t) ? $t : '';
+}
+
+/** A new token for a user; only its hash is stored. */
+function issue_token(int $uid, string $label): string {
+    $t = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+    q('INSERT INTO api_tokens (user_id, token_hash, label, created_at, last_used) VALUES (?,?,?,?,?)', [$uid, hash('sha256', $t), mb_substr($label, 0, 40), now(), now()]);
+    return $t;
 }
 
 function user(): ?array {
+    static $cache = false;
+    if ($cache !== false) return $cache;
+    if (($t = auth_token()) !== '') {
+        $u = q('SELECT u.id, u.username, u.role, u.active, t.id AS tid, t.last_used FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?', [hash('sha256', $t)])->fetch();
+        if (!$u || !(int)$u['active']) return $cache = null;
+        if (!$u['last_used'] || strtotime($u['last_used']) < time() - 3600) q('UPDATE api_tokens SET last_used = ? WHERE id = ?', [now(), (int)$u['tid']]);
+        unset($u['tid'], $u['last_used']);
+        return $cache = $u;
+    }
     start_session();
-    if (empty($_SESSION['uid'])) return null;
-    $u = q('SELECT id, username, role, active FROM users WHERE id = ?', [$_SESSION['uid']])->fetch();
-    if (!$u || !(int)$u['active']) { $_SESSION = []; return null; }
-    return $u;
+    $uid = (int)($_SESSION['uid'] ?? 0);
+    session_write_close();   // read-only from here: parallel requests no longer wait for each other
+    if (!$uid) return $cache = null;
+    $u = q('SELECT id, username, role, active FROM users WHERE id = ?', [$uid])->fetch();
+    if (!$u || !(int)$u['active']) return $cache = null;
+    return $cache = $u;
 }
 /** The signed-in user, without starting a session for visitors who have none. */
 function user_if_any(): ?array {
-    return isset($_COOKIE[BIZ === 'karak' ? 'kd_sid' : 'acai_sid']) ? user() : null;
+    return auth_token() !== '' || isset($_COOKIE[BIZ === 'karak' ? 'kd_sid' : 'acai_sid']) ? user() : null;
 }
 function need(string $role): array {
     $u = user();
@@ -100,7 +141,7 @@ function clean(?string $s, int $max): string { return mb_substr(trim((string)$s)
 /** Adds new columns on first request after an update, so re-running setup is not needed. */
 function ensure_schema(): void {
     try { q('SELECT source, car_plate, token, commission, n_orders FROM orders LIMIT 0'); q('SELECT id, card_token, pass_updated, gwallet, stamp_adj FROM customers LIMIT 0'); q('SELECT free_cups FROM orders LIMIT 0'); q('SELECT k FROM settings LIMIT 0'); q('SELECT serial FROM wallet_regs LIMIT 0'); q('SELECT id FROM stock_counts LIMIT 0');
-          q('SELECT cat, size, soldout, secret FROM products LIMIT 0'); q('SELECT acct FROM channel_payouts LIMIT 0'); q('SELECT acct FROM bank_moves LIMIT 0'); q('SELECT id FROM ext_events LIMIT 0'); q('SELECT client_id FROM orders LIMIT 0'); q('SELECT paid_from, client_id, created_by, receipt FROM expenses LIMIT 0'); q('SELECT id FROM custody_moves LIMIT 0'); q('SELECT id FROM recurring_expenses LIMIT 0'); q('SELECT id FROM invoice_items LIMIT 0'); q('SELECT invoice_id FROM expenses LIMIT 0'); q('SELECT img_hash, dup_of FROM invoices LIMIT 0');
+          q('SELECT cat, size, soldout, secret FROM products LIMIT 0'); q('SELECT acct FROM channel_payouts LIMIT 0'); q('SELECT acct FROM bank_moves LIMIT 0'); q('SELECT id FROM ext_events LIMIT 0'); q('SELECT client_id FROM orders LIMIT 0'); q('SELECT paid_from, client_id, created_by, receipt FROM expenses LIMIT 0'); q('SELECT id FROM custody_moves LIMIT 0'); q('SELECT id FROM recurring_expenses LIMIT 0'); q('SELECT id FROM invoice_items LIMIT 0'); q('SELECT invoice_id FROM expenses LIMIT 0'); q('SELECT img_hash, dup_of FROM invoices LIMIT 0'); q('SELECT token_hash FROM api_tokens LIMIT 0');
           $flags = BIZ === 'karak' ? ['karak_menu', 'open_item', 'karak_flavours', 'karak_channels_v2', 'karak_fixed_costs', 'karak_fixed_costs2', 'karak_oct_fix', 'fixed_month_end'] : ['mini_prices_set', 'bowls_added', 'costing_added', 'open_item', 'mango_milkshake', 'mango_live', 'mango_official','promo_nd26', 'fixed_month_end'];
           foreach ($flags as $f) if (!q('SELECT 1 FROM settings WHERE k = ?', [$f])->fetch()) throw new RuntimeException("$f missing"); }
     catch (Throwable $e) { require_once __DIR__ . '/schema.php'; create_schema(); }

@@ -407,11 +407,19 @@ case 'login':
     rate_limit('login', 10, 900);
     $u = q('SELECT * FROM users WHERE username = ? AND active = 1', [clean($in['username'] ?? '', 60)])->fetch();
     if (!$u || !password_verify((string)($in['password'] ?? ''), $u['pass_hash'])) fail('bad_login', 401);
+    // The phone apps ask for a token (stays signed in until they log out); the web pages keep the session cookie
+    if (!empty($in['app'])) out(['username' => $u['username'], 'role' => $u['role'], 'token' => issue_token((int)$u['id'], clean((string)$in['app'], 40))]);
     start_session(); session_regenerate_id(true); $_SESSION['uid'] = (int)$u['id'];
     out(['username' => $u['username'], 'role' => $u['role']]);
 
+case 'app_token':   // an app still signed in by cookie swaps it for a token, so the update doesn't log anyone out
+    $post(); $u = need('staff_any');
+    out(['token' => issue_token((int)$u['id'], clean((string)($in['app'] ?? 'app'), 40))]);
+
 case 'logout':
-    $post(); start_session(); $_SESSION = []; session_destroy(); out(['ok' => true]);
+    $post();
+    if (($t = auth_token()) !== '') q('DELETE FROM api_tokens WHERE token_hash = ?', [hash('sha256', $t)]);
+    start_session(); $_SESSION = []; session_destroy(); out(['ok' => true]);
 
 case 'me':
     $u = user(); out($u ? ['username' => $u['username'], 'role' => $u['role'], 'biz' => BIZ] : null);

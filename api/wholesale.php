@@ -15,7 +15,7 @@ function ws_schema(): void {
     static $done = false;
     if ($done) return;
     $done = true;
-    try { db()->query("SELECT v FROM ws_settings WHERE k = 'schema_v'")->fetch(); if (ws_setting('schema_v') === '2') return; }
+    try { db()->query("SELECT v FROM ws_settings WHERE k = 'schema_v'")->fetch(); if (ws_setting('schema_v') === '3') return; }
     catch (Throwable $e) { /* first run: create below */ }
     $my = is_mysql();
     $id = $my ? 'INT UNSIGNED AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
@@ -51,6 +51,9 @@ function ws_schema(): void {
         "CREATE TABLE IF NOT EXISTS ws_payments (id $id, customer_id INT NOT NULL, invoice_id INT NULL, pay_date DATE NOT NULL,
             amount DECIMAL(12,3) NOT NULL, method VARCHAR(10) NOT NULL DEFAULT 'cash', note VARCHAR(200) NOT NULL DEFAULT '',
             created_at DATETIME NOT NULL)$eng",
+        "CREATE TABLE IF NOT EXISTS ws_supplier_payments (id $id, supplier VARCHAR(120) NOT NULL DEFAULT '', month VARCHAR(7) NOT NULL,
+            pay_date DATE NOT NULL, amount DECIMAL(12,3) NOT NULL, method VARCHAR(10) NOT NULL DEFAULT 'bank', note VARCHAR(200) NOT NULL DEFAULT '',
+            created_at DATETIME NOT NULL)$eng",
         "CREATE INDEX ws_inv_cust ON ws_invoices (customer_id)",
         "CREATE INDEX ws_items_inv ON ws_invoice_items (invoice_id)",
         "CREATE INDEX ws_pay_cust ON ws_payments (customer_id)",
@@ -72,7 +75,46 @@ function ws_schema(): void {
     // v2: wholesale accounts have a role (admin = the owner, staff = the wholesale employee)
     $cols = array_map(fn($c) => $c['Field'] ?? $c['name'], db()->query($my ? 'SHOW COLUMNS FROM ws_users' : 'PRAGMA table_info(ws_users)')->fetchAll());
     if (!in_array('role', $cols, true)) { db()->exec("ALTER TABLE ws_users ADD COLUMN role VARCHAR(10) NOT NULL DEFAULT 'staff'"); db()->exec("UPDATE ws_users SET role = 'admin'"); }
-    ws_set('schema_v', '2');
+    ws_set('schema_v', '3');
+}
+
+
+/* ---------- suppliers: one bill per supplier per batch month, due on the 1st of the next month ---------- */
+function ws_sup_key(string $s): string { return mb_strtolower(trim(preg_replace('/\s+/u', ' ', $s))); }
+function ws_pur_month(array $p): string { return ($p['batch_month'] ?? '') !== '' ? (string)$p['batch_month'] : substr((string)$p['purchase_date'], 0, 7); }
+function ws_due_of(string $month): string { return date('Y-m-01', strtotime("$month-01 +1 month")); }
+/** Every supplier bill (supplier + month): its shipments, total, paid, what's left, when it's due. */
+function ws_supplier_bills(): array {
+    $names = []; $products = [];
+    foreach (q('SELECT id, name, unit FROM ws_products')->fetchAll() as $r) $products[(int)$r['id']] = $r;
+    $bills = [];
+    foreach (q('SELECT * FROM ws_purchases ORDER BY purchase_date, no')->fetchAll() as $p) {
+        $k = ws_sup_key($p['supplier']); $m = ws_pur_month($p); $id = "$k|$m";
+        $names[$k][trim($p['supplier'])] = ($names[$k][trim($p['supplier'])] ?? 0) + 1;
+        $bills[$id] ??= ['key' => $k, 'month' => $m, 'batches' => [], 'units' => 0.0, 'total' => 0.0, 'paid' => 0.0, 'payments' => []];
+        $bills[$id]['batches'][] = ['id' => (int)$p['id'], 'number' => 'PO-' . str_pad((string)$p['no'], 3, '0', STR_PAD_LEFT), 'date' => $p['purchase_date'],
+            'product' => $products[(int)$p['product_id']]['name'] ?? '', 'unit' => $products[(int)$p['product_id']]['unit'] ?? '', 'qty' => (float)$p['qty'],
+            'total' => money($p['total_cost']), 'status' => $p['status']];
+        $bills[$id]['units'] += (float)$p['qty']; $bills[$id]['total'] += (float)$p['total_cost'];
+    }
+    foreach (q('SELECT * FROM ws_supplier_payments ORDER BY pay_date, id')->fetchAll() as $r) {
+        $k = ws_sup_key($r['supplier']); $id = "$k|{$r['month']}";
+        $names[$k][trim($r['supplier'])] = ($names[$k][trim($r['supplier'])] ?? 0);
+        $bills[$id] ??= ['key' => $k, 'month' => $r['month'], 'batches' => [], 'units' => 0.0, 'total' => 0.0, 'paid' => 0.0, 'payments' => []];
+        $bills[$id]['paid'] += (float)$r['amount'];
+        $bills[$id]['payments'][] = ['id' => (int)$r['id'], 'date' => $r['pay_date'], 'amount' => money($r['amount']), 'method' => $r['method'], 'note' => $r['note']];
+    }
+    $today = date('Y-m-d'); $out = [];
+    foreach ($bills as $b) {
+        arsort($names[$b['key']]); $name = (string)array_key_first($names[$b['key']]);
+        $due = ws_due_of($b['month']); $left = money($b['total'] - $b['paid']);
+        $out[] = ['supplier' => $name, 'key' => $b['key'], 'month' => $b['month'], 'batches' => $b['batches'], 'count' => count($b['batches']), 'units' => round($b['units'], 3),
+                  'total' => money($b['total']), 'paid' => money($b['paid']), 'due' => $left, 'due_date' => $due,
+                  'state' => $left <= 0.0005 ? 'paid' : ($due < $today ? 'overdue' : ($due <= date('Y-m-d', strtotime('+7 days')) ? 'soon' : 'open')),
+                  'payments' => $b['payments']];
+    }
+    usort($out, fn($a, $b) => [$b['month'], $a['supplier']] <=> [$a['month'], $b['supplier']]);
+    return $out;
 }
 
 function ws_setting(string $k, string $d = ''): string { $r = q('SELECT v FROM ws_settings WHERE k = ?', [$k])->fetch(); return $r ? (string)$r['v'] : $d; }
@@ -355,7 +397,10 @@ case 'dashboard':   // the home screen: what customers owe, this month, profit, 
     $low = [];
     foreach (q('SELECT * FROM ws_products WHERE active = 1 ORDER BY sort, id')->fetchAll() as $p) { $row = ws_product_row($p, $stock); if ($row['low']) $low[] = $row; }
     $pending = ws_pending_payments();
-    out(['me' => $me, 'receivable' => money(array_sum(array_filter($bal, fn($b) => $b > 0))), 'month_invoiced' => money($inv['s']), 'month_count' => (int)$inv['n'],
+    $sb = array_values(array_filter(ws_supplier_bills(), fn($b) => $b['due'] > 0.0005 && in_array($b['state'], ['overdue', 'soon'], true)));
+    $supplierDue = $sb ? ['amount' => money(array_sum(array_map(fn($b) => $b['due'], $sb))), 'date' => min(array_map(fn($b) => $b['due_date'], $sb)),
+                          'overdue' => (bool)array_filter($sb, fn($b) => $b['state'] === 'overdue'), 'count' => count($sb)] : null;
+    out(['me' => $me, 'supplier_due' => $supplierDue, 'receivable' => money(array_sum(array_filter($bal, fn($b) => $b > 0))), 'month_invoiced' => money($inv['s']), 'month_count' => (int)$inv['n'],
          'month_profit' => money($inv['p']), 'month_collected' => money($col['s']), 'overdue' => $overdue, 'pending' => array_slice($pending, 0, 8),
          'low_stock' => $low, 'months' => array_values($months),
          'recent' => array_map(fn($r) => ws_invoice_row($r, $paid), $recent), 'next_number' => ws_invoice_no((int)ws_setting('next_no', '1'))]);
@@ -390,6 +435,55 @@ case 'customer_delete':   // only a customer with no invoices or payments; other
     $id = (int)($in['id'] ?? 0);
     if (q('SELECT 1 FROM ws_invoices WHERE customer_id = ? LIMIT 1', [$id])->fetch() || q('SELECT 1 FROM ws_payments WHERE customer_id = ? LIMIT 1', [$id])->fetch()) fail('customer_used');
     q('DELETE FROM ws_customers WHERE id = ?', [$id]); out(['ok' => true]);
+
+case 'supplier_bills':   // a month's bill per supplier (default: the newest month), plus what's still owed overall
+    ws_user();
+    $all = ws_supplier_bills();
+    $months = array_values(array_unique(array_map(fn($b) => $b['month'], $all)));
+    $month = preg_match('/^\d{4}-\d{2}$/', (string)($_GET['month'] ?? '')) ? $_GET['month'] : ($months[0] ?? date('Y-m'));
+    $bills = array_values(array_filter($all, fn($b) => $b['month'] === $month));
+    $open = array_values(array_filter($all, fn($b) => $b['due'] > 0.0005));
+    $sum = fn($l, $f) => money(array_sum(array_map(fn($b) => $b[$f], $l)));
+    $sups = []; foreach ($all as $b) $sups[$b['key']] = $b['supplier'];
+    out(['month' => $month, 'months' => $months, 'bills' => $bills, 'due_date' => ws_due_of($month),
+         'month_total' => $sum($bills, 'total'), 'month_paid' => $sum($bills, 'paid'), 'month_due' => $sum($bills, 'due'),
+         'month_units' => round(array_sum(array_map(fn($b) => $b['units'], $bills)), 3), 'month_count' => array_sum(array_map(fn($b) => $b['count'], $bills)),
+         'owed' => $sum($open, 'due'), 'open' => array_map(fn($b) => ['supplier' => $b['supplier'], 'month' => $b['month'], 'due' => $b['due'], 'due_date' => $b['due_date'], 'state' => $b['state']], $open),
+         'suppliers' => array_values(array_filter(array_unique(array_values($sups)), fn($n) => $n !== ''))]);
+
+case 'supplier_pay':   // money paid to a supplier for one month's bill
+    $post(); ws_user();
+    $a = round((float)($in['amount'] ?? 0), 3); if ($a <= 0) fail('bad_amount');
+    $m = (string)($in['month'] ?? ''); if (!preg_match('/^\d{4}-\d{2}$/', $m)) fail('bad_date');
+    $method = in_array($in['method'] ?? '', ['cash', 'bank', 'cheque'], true) ? $in['method'] : 'bank';
+    q('INSERT INTO ws_supplier_payments (supplier, month, pay_date, amount, method, note, created_at) VALUES (?,?,?,?,?,?,?)',
+      [clean($in['supplier'] ?? '', 120), $m, ws_date($in['pay_date'] ?? date('Y-m-d')), $a, $method, clean($in['note'] ?? '', 200), now()]);
+    out(['ok' => true]);
+
+case 'supplier_pay_delete':
+    $post(); ws_user();
+    q('DELETE FROM ws_supplier_payments WHERE id = ?', [(int)($in['id'] ?? 0)]); out(['ok' => true]);
+
+case 'supplier_rename':   // one name for a supplier written several ways (shipments and payments move with it)
+    $post(); ws_admin();
+    $from = ws_sup_key((string)($in['from'] ?? '')); $to = clean($in['to'] ?? '', 120);
+    if ($to === '') fail('bad_name');
+    foreach (q('SELECT id, supplier FROM ws_purchases')->fetchAll() as $r) if (ws_sup_key($r['supplier']) === $from) q('UPDATE ws_purchases SET supplier = ? WHERE id = ?', [$to, $r['id']]);
+    foreach (q('SELECT id, supplier FROM ws_supplier_payments')->fetchAll() as $r) if (ws_sup_key($r['supplier']) === $from) q('UPDATE ws_supplier_payments SET supplier = ? WHERE id = ?', [$to, $r['id']]);
+    out(['ok' => true]);
+
+case 'supplier_statement':   // one supplier: each month's bill and each payment, with what's owed after each (format=html to print)
+    ws_user();
+    $k = ws_sup_key((string)($_GET['supplier'] ?? ''));
+    $mine = array_reverse(array_values(array_filter(ws_supplier_bills(), fn($b) => $b['key'] === $k)));
+    $rows = []; $bal = 0.0; $name = $mine[0]['supplier'] ?? (string)($_GET['supplier'] ?? '');
+    foreach ($mine as $b) {
+        if ($b['total'] > 0) { $bal += $b['total']; $rows[] = ['kind' => 'bill', 'date' => $b['month'] . '-01', 'month' => $b['month'], 'due_date' => $b['due_date'], 'count' => $b['count'], 'units' => $b['units'], 'debit' => $b['total'], 'credit' => 0, 'balance' => money($bal)]; }
+        foreach ($b['payments'] as $p) { $bal -= $p['amount']; $rows[] = ['kind' => 'payment', 'date' => $p['date'], 'month' => $b['month'], 'method' => $p['method'], 'note' => $p['note'], 'debit' => 0, 'credit' => $p['amount'], 'balance' => money($bal)]; }
+    }
+    $st = ['supplier' => $name, 'rows' => $rows, 'billed' => money(array_sum(array_map(fn($b) => $b['total'], $mine))), 'paid' => money(array_sum(array_map(fn($b) => $b['paid'], $mine))), 'owed' => money($bal)];
+    if (($_GET['format'] ?? '') === 'html') out(['html' => ws_supplier_statement_html($st, ws_settings_all())]);
+    out($st);
 
 case 'last_prices':   // what this customer paid last time for each product (the invoice editor fills it in)
     ws_user();

@@ -109,7 +109,7 @@ struct WSLoginView: View {
 }
 
 /// Where the home tiles go.
-enum WSDest: String, Identifiable { case invoices, customers, stock, products, report, settings, users; var id: String { rawValue } }
+enum WSDest: String, Identifiable { case invoices, customers, stock, suppliers, products, report, settings, users; var id: String { rawValue } }
 
 /// Wholesale home: what customers owe, this month, latest invoices, and the way to everything else.
 struct WSHome: View {
@@ -137,12 +137,33 @@ struct WSHome: View {
                     tile(.invoices, "doc.text.fill", "الفواتير", "\(d["month_count"].int) هالشهر")
                     tile(.customers, "person.2.fill", "الزباين", d["pending"].array.isEmpty ? "الرصيد والكشف" : "\(d["pending"].array.count) عليهم")
                     tile(.stock, "shippingbox.fill", "المخزون والشحنات", d["low_stock"].array.isEmpty ? "كله تمام" : "\(d["low_stock"].array.count) قرّب يخلص", warn: !d["low_stock"].array.isEmpty)
+                    tile(.suppliers, "banknote.fill", "الموردين", d["supplier_due"].isNull ? "فاتورة الشهر" : "عليك \(money(d["supplier_due"]["amount"]))", warn: !d["supplier_due"].isNull)
                     tile(.products, "tag.fill", "الأصناف", "الأسعار والتكلفة")
                     tile(.report, "chart.bar.xaxis", "التقرير الشهري", "الأفضل وإكسل")
                     tile(.settings, "gearshape.fill", "الإعدادات", "الشركة والبنك")
                     if isAdmin { tile(.users, "person.badge.key.fill", "حسابات الموظفين", "دخول الجملة") }
                 }
                 .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0)).listRowBackground(Color.clear).listRowSeparator(.hidden)
+            }
+
+            if !d["supplier_due"].isNull {
+                Section {
+                    Button { go = .suppliers } label: {
+                        HStack(spacing: 12) {
+                            let late = d["supplier_due"]["overdue"].bool
+                            Image(systemName: "exclamationmark.circle.fill").font(.title3).foregroundStyle(late ? Color.wsBad : Color.wsWarn)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(late ? "دفعة مورد متأخرة" : "دفعة مورد قرّب موعدها").font(.subheadline.weight(.semibold)).foregroundStyle(Color.wsText)
+                                Text("تستحق \(wsDay(d["supplier_due"]["date"].string))").font(.caption).foregroundStyle(Color.wsSub)
+                            }
+                            Spacer()
+                            Text(money(d["supplier_due"]["amount"])).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(late ? Color.wsBad : Color.wsWarn)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .wsRows()
             }
 
             if !d["low_stock"].array.isEmpty {
@@ -208,6 +229,7 @@ struct WSHome: View {
             case .customers: WSCustomersView()
             case .stock: WSInventoryView()
             case .products: WSProductsView()
+            case .suppliers: WSSuppliersView(isAdmin: isAdmin)
             case .report: WSReportView()
             case .settings: WSSettingsView(isAdmin: isAdmin)
             case .users: WSUsersView()

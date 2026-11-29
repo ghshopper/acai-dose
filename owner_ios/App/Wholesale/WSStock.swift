@@ -25,6 +25,9 @@ struct WSInventoryView: View {
         .wsListStyle()
         .navigationTitle("المخزون والشحنات")
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                NavigationLink { WSSuppliersView() } label: { Label("الموردين", systemImage: "banknote") }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button { newPurchase = true } label: { Label("شحنة جديدة", systemImage: "shippingbox") }

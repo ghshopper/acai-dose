@@ -189,3 +189,30 @@ function ws_statement_html(array $st, array $s): string {
         . '</div>';
     return ws_doc_wrap('Statement · ' . $c['name'], $inner);
 }
+
+/** A supplier's account: each month's bill (due the 1st of the next month) and each payment made to them. */
+function ws_supplier_statement_html(array $st, array $s): string {
+    $method = ['cash' => 'Cash', 'bank' => 'Bank transfer', 'cheque' => 'Cheque'];
+    $rows = '';
+    foreach ($st['rows'] as $r) {
+        if ($r['kind'] === 'bill') {
+            $desc = 'Bill ' . date('M Y', strtotime($r['month'] . '-01')) . '<div class="icode">' . (int)$r['count'] . ' shipments · ' . ws_qty($r['units']) . ' units · due ' . ws_day($r['due_date']) . '</div>';
+            $rows .= '<tr><td class="num">' . ws_day($r['date']) . '</td><td><div class="iname">' . $desc . '</div></td><td class="n num">' . ws_omr($r['debit']) . '</td><td class="n"></td><td class="n num" style="font-weight:600">' . ws_omr($r['balance']) . '</td></tr>';
+        } else {
+            $desc = 'Payment · ' . ($method[$r['method']] ?? 'Bank transfer') . ' (' . date('M Y', strtotime($r['month'] . '-01')) . ')' . (($r['note'] ?? '') !== '' ? '<div class="icode">' . wsh($r['note']) . '</div>' : '');
+            $rows .= '<tr><td class="num">' . ws_day($r['date']) . '</td><td><div class="iname">' . $desc . '</div></td><td class="n"></td><td class="n num">' . ws_omr($r['credit']) . '</td><td class="n num" style="font-weight:600">' . ws_omr($r['balance']) . '</td></tr>';
+        }
+    }
+    $inner = '<div class="page">' . ws_doc_head($s, 'SUPPLIER', 'كشف حساب مورد', '')
+        . '<div class="body">'
+        . '<div class="parties"><div class="box"><div class="lbl">Supplier · <span class="ar" style="letter-spacing:0">المورد</span></div><div class="name">' . wsh($st['supplier'] !== '' ? $st['supplier'] : '—') . '</div></div>'
+        . '<div class="state"><div><div class="lbl">Terms</div><div class="val">Each month due on the 1st of the next</div></div><div class="due">Issued ' . ws_day(date('Y-m-d')) . ' · OMR</div></div></div>'
+        . '<div class="sum"><div><div class="lbl">Billed</div><div class="val">' . ws_omr($st['billed']) . '</div></div>'
+        . '<div><div class="lbl">Paid</div><div class="val">' . ws_omr($st['paid']) . '</div></div>'
+        . '<div></div><div class="hl"><div class="lbl">Still owed</div><div class="val">OMR ' . ws_omr($st['owed']) . '</div></div></div>'
+        . '<table class="items st"><thead><tr><th>Date</th><th>Description</th><th class="n">Billed</th><th class="n">Paid</th><th class="n">Owed</th></tr></thead><tbody>' . $rows . '</tbody></table>'
+        . '</div>'
+        . '<div class="foot"><span class="thanks">' . wsh($s['company'] ?? '') . '</span><span>' . wsh($s['brand'] ?? '') . '</span></div>'
+        . '</div>';
+    return ws_doc_wrap('Supplier statement · ' . $st['supplier'], $inner);
+}

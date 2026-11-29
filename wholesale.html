@@ -351,6 +351,7 @@ html.pwa .login-wrap{padding-top:calc(24px + env(safe-area-inset-top))}
       <a href="#customers" data-r="customers">الزباين</a>
       <a href="#inventory" data-r="inventory">المخزون</a>
       <a href="#products" data-r="products">الأصناف</a>
+      <a href="#suppliers" data-r="suppliers">الموردين</a>
       <a href="#report" data-r="report">التقارير</a>
       <a href="#settings" data-r="settings">الإعدادات</a>
     </nav>
@@ -455,7 +456,7 @@ window.addEventListener('hashchange', route);
 async function route() {
   if (!TOKEN) return showLogin();
   const [r, id, extra] = (location.hash.slice(1) || 'home').split('/');
-  const sec = {invoice: 'invoices', new: 'invoices', edit: 'invoices', customer: 'customers', products: 'settings', report: 'settings'}[r] || r;
+  const sec = {invoice: 'invoices', new: 'invoices', edit: 'invoices', customer: 'customers', products: 'settings', report: 'settings', suppliers: 'inventory'}[r] || r;
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.r === r || a.dataset.r === sec));
   document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.r === sec));
   document.body.classList.toggle('editing', r === 'new' || r === 'edit');
@@ -474,6 +475,7 @@ async function route() {
       case 'products': return await pProducts();
       case 'settings': return await pSettings();
       case 'report': return await pReport(id);
+      case 'suppliers': return await pSuppliers(id);
       default: return await pHome();
     }
   } catch (err) { if (err?.code !== 'login_required') view().innerHTML = `<div class="empty bad">${esc(errText(err))}</div>`; }
@@ -959,8 +961,10 @@ async function pHome() {
     <a href="#invoices"><span class="ic">${IC.inv}</span><div><b>الفواتير</b><small>${d.month_count} هالشهر</small></div></a>
     <a href="#customers"><span class="ic">${IC.users}</span><div><b>الزباين</b><small>${pend.length ? pend.length + ' عليهم' : 'الرصيد والكشف'}</small></div></a>
     <a href="#inventory"><span class="ic">${IC.box}</span><div><b>المخزون والشحنات</b><small class="${low.length ? 'warn' : ''}">${low.length ? low.length + ' قرّب يخلص' : 'كله تمام'}</small></div></a>
+    <a href="#suppliers"><span class="ic">${IC.pay}</span><div><b>الموردين</b><small class="${d.supplier_due ? (d.supplier_due.overdue ? 'bad' : 'warn') : ''}">${d.supplier_due ? 'عليك ' + omr(d.supplier_due.amount) : 'فاتورة الشهر'}</small></div></a>
     <a href="#report"><span class="ic">${IC.chart}</span><div><b>التقرير الشهري</b><small>الأفضل وإكسل</small></div></a>
   </div>
+  ${d.supplier_due ? `<a class="lst" href="#suppliers" style="display:flex;align-items:center;gap:12px;padding:14px 16px;text-decoration:none;color:inherit;border:1.5px solid ${d.supplier_due.overdue ? 'var(--bd)' : 'var(--wr)'}"><span class="ic" style="background:color-mix(in srgb,${d.supplier_due.overdue ? 'var(--bd)' : 'var(--wr)'} 16%,transparent);color:${d.supplier_due.overdue ? 'var(--bd)' : 'var(--wr)'}">!</span><div style="flex:1"><b>${d.supplier_due.overdue ? 'دفعة مورد متأخرة' : 'دفعة مورد قرّب موعدها'}</b><div class="hint">تستحق ${day(d.supplier_due.date)}</div></div><b class="num ${d.supplier_due.overdue ? 'bad' : 'warn'}">${omr(d.supplier_due.amount)}</b></a>` : ''}
   ${low.length ? `<div class="secT">قرّب يخلص</div><div class="lst">${low.map(p => `<a class="lr" href="#inventory"><span class="ic" style="background:color-mix(in srgb,var(--wr) 15%,transparent);color:var(--wr)">!</span><div class="tx"><div class="t1">${esc(p.name)}</div></div><div class="vv"><div class="v1 num ${p.stock <= 0 ? 'bad' : 'warn'}">${qty(p.stock)}</div><div class="v2">${esc(p.unit)}</div></div></a>`).join('')}</div>` : ''}
   ${pend.length ? `<div class="secT">فلوس ما انقبضت <span class="sp"></span>الأقدم أول</div><div class="lst">${pend.map(c => `<a class="lr" href="#customer/${c.customer_id}">${avatar(c.name, 36)}<div class="tx"><div class="t1">${esc(c.name)}</div><div class="t2 ${c.days > 30 ? 'bad' : ''}">${c.count} فاتورة · أقدم وحدة قبل ${c.days} يوم</div></div><div class="vv"><div class="v1 num warn">${omr(c.due)}</div></div></a>`).join('')}</div>` : ''}
   <div class="secT">آخر الفواتير <span class="sp"></span>الجاية: <span class="num">${esc(d.next_number)}</span></div>
@@ -1141,7 +1145,8 @@ async function pInventory(tab) {
     <div class="ph"><h1>المخزون</h1><button class="ib" id="adj" aria-label="تعديل المخزون">±</button><button class="ib acc" id="newP" aria-label="شحنة جديدة">＋</button></div>
     ${sgHTML('invTab', [['stock', 'المخزون'], ['purchases', 'الشحنات'], ['adjustments', 'التعديلات']], tab)}
     ${body}
-    <div class="lst"><a class="lr" href="#products"><span class="ic" style="background:var(--priS);color:var(--pri)">${IC.tag}</span><div class="tx"><div class="t1">الأصناف والأسعار</div></div><span class="muted">‹</span></a></div></div>`;
+    <div class="lst"><a class="lr" href="#suppliers"><span class="ic" style="background:var(--priS);color:var(--pri)">${IC.pay}</span><div class="tx"><div class="t1">الموردين وفاتورة الشهر</div></div><span class="muted">‹</span></a>
+      <a class="lr" href="#products"><span class="ic" style="background:var(--priS);color:var(--pri)">${IC.tag}</span><div class="tx"><div class="t1">الأصناف والأسعار</div></div><span class="muted">‹</span></a></div></div>`;
   sgBind('invTab', v => location.hash = '#inventory/' + v);
   const reload = () => pInventory(tab);
   const suppliers = [...new Set(br.purchases.map(x => (x.supplier || '').trim()).filter(Boolean))];
@@ -1166,6 +1171,99 @@ async function pProducts() {
 }
 
 function bindRows() {}
+
+/* ---------- suppliers: monthly bill, due the 1st of the next month ---------- */
+async function pSuppliers(month) {
+  const d = await api('supplier_bills', month ? {month} : {});
+  const mName = m => new Date(m + '-01T00:00:00').toLocaleDateString('ar-OM', {month: 'long', year: 'numeric'});
+  const idx = d.months.indexOf(d.month);
+  const stTxt = {paid: 'مدفوعة', overdue: 'متأخرة', soon: 'قرّب موعدها', open: 'مو مستحقة للحين'};
+  const stCol = {paid: 'var(--gd)', overdue: 'var(--bd)', soon: 'var(--wr)', open: 'var(--sub)'};
+  view().innerHTML = `<div class="pgw">
+    <div class="ph"><h1>الموردين</h1></div>
+    ${d.months.length ? `<div class="lst" style="padding:6px;display:flex;align-items:center;justify-content:space-between">
+      <button class="ib" id="mPrev" ${idx >= d.months.length - 1 ? 'disabled style="opacity:.3"' : ''} aria-label="الشهر اللي قبل">›</button>
+      <b>${esc(mName(d.month))}</b>
+      <button class="ib" id="mNext" ${idx <= 0 ? 'disabled style="opacity:.3"' : ''} aria-label="الشهر اللي بعد">‹</button></div>` : ''}
+    <div class="hro"><div class="lb">فاتورة الشهر (كل الموردين)</div>
+      <div class="am num">${omr(d.month_total)} <small>ر.ع</small></div>
+      <div class="hst"><div><span>الشحنات</span><b class="num">${d.month_count} · ${qty(d.month_units)}</b></div><div><span>المدفوع</span><b class="num">${omr(d.month_paid)}</b></div><div><span>الباقي</span><b class="num">${omr(d.month_due)}</b></div></div>
+      <div style="font-size:12.5px;opacity:.8">تستحق <b>${day(d.due_date)}</b>، بغض النظر كم انباع منها</div></div>
+    ${d.bills.length ? d.bills.map((b, i) => `<div class="lst" style="padding:14px 16px;display:grid;gap:10px">
+      <div class="row" style="flex-wrap:nowrap"><div style="flex:1;min-width:0"><b style="font-size:16px">${esc(b.supplier || 'بدون اسم مورد')}</b>
+        <div class="hint">${b.count} شحنة · <span class="num">${qty(b.units)}</span> حبة · تستحق ${day(b.due_date)}</div></div>
+        <span class="stp" style="background:color-mix(in srgb,${stCol[b.state]} 16%,transparent);color:${stCol[b.state]}">${stTxt[b.state]}</span></div>
+      <div class="sumr"><span>الفاتورة</span><b class="num">${omr(b.total)}</b></div>
+      ${b.paid > 0 ? `<div class="sumr"><span>المدفوع</span><b class="num good">${omr(b.paid)}</b></div>` : ''}
+      <div class="sumr big"><span>الباقي</span><span class="num ${b.due > 0.0005 ? 'warn' : 'good'}">${omr(b.due)} ر.ع</span></div>
+      <details><summary class="hint" style="cursor:pointer">الشحنات والدفعات</summary>
+        ${b.batches.map(x => `<div class="lr" style="cursor:default;padding:8px 0"><div class="tx"><div class="t1" style="font-size:14px"><span class="num">${esc(x.number)}</span> · ${esc(x.product)}</div><div class="t2">${day(x.date)} · <span class="num">${qty(x.qty)}</span> ${esc(x.unit)}${x.status !== 'received' ? ' · ' + esc(PSTATE[x.status] || x.status) : ''}</div></div><div class="vv"><div class="v1 num" style="font-size:14px">${omr(x.total)}</div></div></div>`).join('')}
+        ${b.payments.map(p => `<div class="lr" style="cursor:default;padding:8px 0"><span class="ic" style="background:color-mix(in srgb,var(--gd) 15%,transparent);color:var(--gd);width:30px;height:30px">✓</span><div class="tx"><div class="t1" style="font-size:14px">دفعة · ${esc(METHOD[p.method] || p.method)}</div><div class="t2">${day(p.date)}${p.note ? ' · ' + esc(p.note) : ''}</div></div><div class="vv"><div class="v1 num good" style="font-size:14px">${omr(p.amount)}</div><button class="dbtn" data-delsp="${p.id}" type="button">حذف</button></div></div>`).join('')}
+      </details>
+      <div class="row" style="flex-wrap:nowrap;gap:8px">
+        ${b.due > 0.0005 ? `<button class="btn small orange" data-pay="${i}" type="button" style="flex:1">سجّل دفعة</button>` : ''}
+        <button class="btn small ghost" data-stmt="${i}" type="button" style="flex:1">كشف PDF</button>
+        ${ROLE === 'admin' ? `<button class="btn small ghost" data-ren="${i}" type="button">الاسم</button>` : ''}
+      </div></div>`).join('') : '<div class="card empty">ما فيه شحنات هالشهر</div>'}
+    ${d.open.length ? `<div class="secT">كل اللي عليك للموردين <span class="sp"></span><b class="num warn">${omr(d.owed)}</b></div>
+      <div class="lst">${d.open.map(o => `<a class="lr" href="#suppliers/${o.month}"><div class="tx"><div class="t1">${esc(o.supplier || 'بدون اسم مورد')}</div><div class="t2">${esc(mName(o.month))} · تستحق ${day(o.due_date)}</div></div><div class="vv"><div class="v1 num" style="color:${stCol[o.state]}">${omr(o.due)}</div><div class="v2" style="color:${stCol[o.state]}">${stTxt[o.state]}</div></div></a>`).join('')}</div>` : ''}
+    <p class="hint" style="margin:0 6px">فاتورة المورد = كل شحنات الشهر (واصلة أو في الطريق)، وتستحق أول الشهر اللي بعده. إذا نفس المورد مكتوب بأكثر من طريقة، اضغط «الاسم» وحط له اسم واحد.</p>
+  </div>`;
+  if ($('#mPrev')) $('#mPrev').onclick = () => location.hash = '#suppliers/' + d.months[idx + 1];
+  if ($('#mNext')) $('#mNext').onclick = () => location.hash = '#suppliers/' + d.months[idx - 1];
+  const reload = () => pSuppliers(d.month);
+  document.querySelectorAll('[data-pay]').forEach(x => x.onclick = () => { const b = d.bills[+x.dataset.pay]; supplierPayForm(b, reload); });
+  document.querySelectorAll('[data-stmt]').forEach(x => x.onclick = async () => {
+    const b = d.bills[+x.dataset.stmt], w = window.open('', '_blank');
+    try { const r = await api('supplier_statement', {supplier: b.supplier, format: 'html'}); w.document.open(); w.document.write(r.html); w.document.close(); }
+    catch (err) { w.close(); toast(errText(err), false); }
+  });
+  document.querySelectorAll('[data-ren]').forEach(x => x.onclick = () => { const b = d.bills[+x.dataset.ren]; supplierRenameForm(b.supplier, d.suppliers, reload); });
+  document.querySelectorAll('[data-delsp]').forEach(x => x.onclick = async () => {
+    if (!confirm('تحذف الدفعة؟')) return;
+    try { await api('supplier_pay_delete', {}, {id: +x.dataset.delsp}); toast('انحذفت'); reload(); } catch (err) { toast(errText(err), false); }
+  });
+}
+
+function supplierPayForm(b, onDone) {
+  openModal(`<div class="head"><h3>دفعة للمورد</h3><button type="button" data-close>إلغاء</button></div>
+    <form id="spf" style="display:grid;gap:12px">
+      <div class="hcard" style="text-align:center"><div style="font-size:13px;opacity:.8">${esc(b.supplier || 'بدون اسم مورد')} · ${esc(b.month)}</div>
+        <input name="amount" class="num" inputmode="decimal" placeholder="0.000" style="border:0;background:none;color:#FAF3E0;font:700 38px 'Jost',sans-serif;text-align:center;width:100%;outline:none">
+        <button type="button" class="chip" id="spAll" style="background:var(--acc);color:var(--onAcc);font-weight:600">كل الباقي · <span class="num">${omr(b.due)}</span></button></div>
+      ${sgHTML('spM', Object.entries(METHOD), 'bank')}
+      <label class="hint" style="display:grid;gap:4px">التاريخ<input class="s" type="date" name="pay_date" value="${today()}"></label>
+      <div class="well"><input name="note" placeholder="ملاحظة (اختياري)"></div>
+      <div class="err" id="spErr"></div>
+      <button class="mainbtn">سجّل الدفعة</button></form>`);
+  $('[data-close]').onclick = closeModal;
+  let method = 'bank'; sgBind('spM', v => method = v);
+  const f = $('#spf');
+  $('#spAll').onclick = () => f.amount.value = Number(b.due).toFixed(3);
+  f.onsubmit = async e => {
+    e.preventDefault();
+    try { await api('supplier_pay', {}, {supplier: b.supplier, month: b.month, amount: num(f.amount.value), pay_date: f.pay_date.value, method, note: f.note.value.trim()}); closeModal(); toast('انسجلت الدفعة'); onDone(); }
+    catch (err) { $('#spErr').textContent = errText(err); }
+  };
+}
+
+function supplierRenameForm(from, names, onDone) {
+  openModal(`<div class="head"><h3>اسم المورد</h3><button type="button" data-close>إلغاء</button></div>
+    <form id="srf" style="display:grid;gap:12px">
+      <p class="hint" style="margin:0">كل الشحنات والدفعات المكتوبة «${esc(from || 'بدون اسم')}» بتنتقل للاسم الجديد. لو اخترت اسم مورد موجود، ينضمون في فاتورة وحدة.</p>
+      <div class="well"><input name="to" value="${esc(from)}" placeholder="اسم المورد"></div>
+      ${names.filter(n => n !== from).length ? `<div class="chips">${names.filter(n => n !== from).map(n => `<button type="button" class="chip" data-n="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : ''}
+      <div class="err" id="srErr"></div>
+      <button class="mainbtn">احفظ</button></form>`);
+  $('[data-close]').onclick = closeModal;
+  const f = $('#srf');
+  f.querySelectorAll('[data-n]').forEach(x => x.onclick = () => f.to.value = x.dataset.n);
+  f.onsubmit = async e => {
+    e.preventDefault();
+    try { await api('supplier_rename', {}, {from, to: f.to.value.trim()}); closeModal(); toast('انحفظ'); onDone(); }
+    catch (err) { $('#srErr').textContent = errText(err); }
+  };
+}
 
 /* ---------- settings ---------- */
 async function pSettings() {

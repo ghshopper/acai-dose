@@ -97,6 +97,69 @@ textarea.s{min-height:70px}
   .top .in{gap:10px;padding:10px 14px}.top .brand{flex:1}nav{order:3;flex-basis:100%;flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px}nav a{white-space:nowrap;padding:8px 12px}
   main{padding:16px 12px 70px}.hero{grid-column:1/-1 !important}h1.pg{font-size:22px}.search{max-width:none}}
 html,body{overflow-x:hidden}
+/* phone-first touches */
+input.s,select.s,textarea.s{font-size:16px}
+input[type=date].s{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;text-align:start;line-height:1.2}
+input[type=date].s::-webkit-date-and-time-value{text-align:start}
+.icon-btn{background:none;border:1px solid rgba(250,243,224,.35);color:var(--c);border-radius:999px;width:40px;height:40px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+#tabs{display:none}
+#fab{display:none}
+.lines{display:grid;gap:10px}
+.ln{padding:14px 16px;display:grid;gap:10px}
+.ln-top{display:flex;gap:8px;align-items:flex-start}
+.ln-top input{flex:1}
+.ln-code{font-size:11.5px;color:var(--muted);margin-top:3px}
+.ln-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.ln-grid label{font-size:12px;font-weight:600;color:var(--p2);display:grid;gap:4px}
+.ln-tot{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--muted)}
+.ln-tot b{font-size:17px;color:var(--p)}
+.savebar{position:sticky;bottom:0;z-index:15;margin:18px -20px -80px;padding:12px 20px calc(12px + env(safe-area-inset-bottom));background:rgba(250,243,224,.96);backdrop-filter:blur(8px);border-top:1px solid var(--c2);display:flex;align-items:center;gap:12px}
+.savebar .sum{flex:1;line-height:1.2}
+.savebar .sum b{font-size:20px;display:block}
+.add-line{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.add-line select{flex:1;min-width:200px}
+@media(max-width:700px){
+  body{padding-bottom:calc(68px + env(safe-area-inset-bottom))}
+  .top{position:sticky}
+  .top .in{flex-wrap:nowrap;padding:10px 14px calc(10px)}
+  #nav,.top .newbtn{display:none}
+  .top .out{display:none}
+  .top .icon-btn{display:inline-flex}
+  #tabs{display:flex;position:fixed;bottom:0;left:0;right:0;z-index:30;background:var(--p);padding:6px 6px calc(6px + env(safe-area-inset-bottom));box-shadow:0 -6px 20px rgba(46,8,40,.25)}
+  #tabs a{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--l);text-decoration:none;font-size:11.5px;font-weight:600;padding:6px 0;border-radius:14px}
+  #tabs a svg{width:22px;height:22px}
+  #tabs a.on{color:var(--p);background:var(--o)}
+  #fab{display:flex;position:fixed;left:16px;bottom:calc(80px + env(safe-area-inset-bottom));z-index:31;width:58px;height:58px;border-radius:50%;background:var(--o);color:var(--p);align-items:center;justify-content:center;font-size:32px;font-weight:700;text-decoration:none;box-shadow:0 8px 22px rgba(46,8,40,.3)}
+  body.editing #fab{display:none}
+  h1.pg{gap:8px}
+  h1.pg .seg{order:5;width:100%;display:flex}
+  h1.pg .seg button{flex:1}
+  h1.pg .search{order:6;width:100%;max-width:none}
+  h1.pg > .btn, h1.pg > a.btn, h1.pg > button.btn{min-height:42px}
+  .t{display:block;background:none;box-shadow:none;border-radius:0}
+  .t thead{display:none}
+  .t tbody{display:grid;gap:10px}
+  .t tr{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;background:#fff;border-radius:16px;padding:13px 15px;box-shadow:0 4px 14px rgba(71,13,67,.06)}
+  .t td{border:0 !important;padding:0;display:block;background:none !important}
+  .t td:first-child{flex:1 1 55%;min-width:0}
+  .t td.e{margin-inline-start:auto}
+  .t tr.g{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"a d" "b c";gap:4px 12px}
+  .t .m1{grid-area:a;font-size:16px}.t .m2{grid-area:b;color:var(--muted);font-size:14px}.t .m3{grid-area:c;justify-self:end}.t .m4{grid-area:d;justify-self:end;font-size:16px;font-weight:700}
+  .t.plain tbody{gap:0}
+  .t.plain tr{box-shadow:none;border-radius:0;padding:12px 0;border-bottom:1px solid #f1e9da}
+  .ln-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .ln-grid .full{grid-column:1/-1}
+  .savebar{margin:18px -12px -70px;padding:10px 14px calc(10px + 68px + env(safe-area-inset-bottom))}
+  .modal{align-items:flex-end;padding:0}
+  .sheet{max-width:none;border-radius:24px 24px 0 0;max-height:92vh;overflow:auto;padding:20px 18px calc(18px + env(safe-area-inset-bottom))}
+  .form .two{grid-template-columns:1fr 1fr}
+  .actions .btn{flex:1}
+  .kpi .v{font-size:22px}
+  #toast{bottom:calc(84px + env(safe-area-inset-bottom))}
+  .bars{gap:4px}.bars .b span{font-size:10px}.bars .b:nth-child(even) span{visibility:hidden}
+}
+.top .icon-btn{display:none}
+
 </style>
 </head>
 <body>
@@ -125,10 +188,13 @@ html,body{overflow-x:hidden}
       <a href="#products" data-r="products">الأصناف</a>
       <a href="#settings" data-r="settings">الإعدادات</a>
     </nav>
-    <a class="btn orange xs" href="#new">+ فاتورة</a>
+    <a class="btn orange xs newbtn" href="#new">+ فاتورة</a>
     <button class="out" id="logout">خروج</button>
+    <button class="icon-btn" id="logout2" aria-label="خروج"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg></button>
   </div></header>
   <main id="view"></main>
+  <nav id="tabs" aria-label="الأقسام"><a href="#home" data-r="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>الرئيسية</a><a href="#invoices" data-r="invoices"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10l2 2v16l-3-2-2 2-2-2-2 2-2-2-3 2V5z"/><path d="M9 9h6M9 13h6"/></svg>الفواتير</a><a href="#customers" data-r="customers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.8.7 3 2.5 3.5 5.2"/></svg>الزباين</a><a href="#inventory" data-r="inventory"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg>المخزون</a><a href="#settings" data-r="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>المزيد</a></nav>
+  <a id="fab" href="#new" aria-label="فاتورة جديدة">+</a>
 </div>
 
 <div id="modal" class="modal hidden" role="dialog" aria-modal="true"><div class="sheet card" id="sheet"></div></div>
@@ -215,6 +281,7 @@ $('#loginForm').onsubmit = async e => {
   } catch (err) { $('#loginErr').textContent = errText(err); }
   finally { $('#loginBtn').disabled = false; }
 };
+$('#logout2').onclick = () => $('#logout').click();
 $('#logout').onclick = async () => { try { await api('logout', {}, {}); } catch (_) {} setToken(''); showLogin(); };
 
 function start() { $('#login').classList.add('hidden'); $('#app').classList.remove('hidden'); route(); }
@@ -224,7 +291,10 @@ window.addEventListener('hashchange', route);
 async function route() {
   if (!TOKEN) return showLogin();
   const [r, id, extra] = (location.hash.slice(1) || 'home').split('/');
-  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.r === r || (r === 'invoice' && a.dataset.r === 'invoices') || (r === 'customer' && a.dataset.r === 'customers')));
+  const sec = {invoice: 'invoices', new: 'invoices', edit: 'invoices', customer: 'customers', products: 'settings'}[r] || r;
+  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.r === r || a.dataset.r === sec));
+  document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.r === sec));
+  document.body.classList.toggle('editing', r === 'new' || r === 'edit');
   closeModal();
   view().innerHTML = '<div class="empty">…</div>';
   window.scrollTo(0, 0);
@@ -261,7 +331,7 @@ async function pHome() {
     <div class="card"><div class="row"><b>آخر ١٢ شهر</b><span class="sp"></span><div class="legend"><span><b style="background:var(--p)"></b>فواتير</span><span><b style="background:var(--o)"></b>تحصيل</span></div></div>
       <div class="bars">${months.map(m => `<div class="b" title="${esc(m.month)}: فواتير ${omr(m.invoiced)} · تحصيل ${omr(m.collected)} · ربح ${omr(m.profit)}"><div class="pair"><i style="height:${m.invoiced / max * 100}%;background:var(--p)"></i><i style="height:${m.collected / max * 100}%;background:var(--o)"></i></div><span>${esc(mName(m.month))}</span></div>`).join('')}</div></div>
     <div class="card"><div class="row"><b>فلوس ما انقبضت</b><span class="sp"></span><span class="muted" style="font-size:12px">الأقدم أول</span></div>
-      ${(d.pending || []).length ? `<table class="t" style="box-shadow:none;margin-top:8px"><tbody>${d.pending.map(c => `<tr class="click" data-href="#customer/${c.customer_id}"><td><b>${esc(c.name)}</b><div class="muted" style="font-size:12px">${c.count} فاتورة · قبل ${c.days} يوم</div></td><td class="e num"><b>${omr(c.due)}</b></td></tr>`).join('')}</tbody></table>` : '<div class="empty">كل الزباين مسددين</div>'}</div>
+      ${(d.pending || []).length ? `<table class="t plain" style="box-shadow:none;margin-top:8px"><tbody>${d.pending.map(c => `<tr class="click" data-href="#customer/${c.customer_id}"><td><b>${esc(c.name)}</b><div class="muted" style="font-size:12px">${c.count} فاتورة · قبل ${c.days} يوم</div></td><td class="e num"><b>${omr(c.due)}</b></td></tr>`).join('')}</tbody></table>` : '<div class="empty">كل الزباين مسددين</div>'}</div>
   </div>
   ${(d.low_stock || []).length ? `<h2>قرّب يخلص</h2><div class="grid g3">${d.low_stock.map(p => `<div class="card row"><span class="warn">⚠</span><b style="flex:1">${esc(p.name)}</b><span class="num ${p.stock <= 0 ? 'bad' : 'warn'}"><b>${qty(p.stock)}</b> ${esc(p.unit)}</span></div>`).join('')}</div>` : ''}
   <h2 class="row">آخر الفواتير <span class="sp"></span><span class="muted" style="font-size:13px">الجاية: <span class="num">${esc(d.next_number)}</span></span></h2>
@@ -272,9 +342,9 @@ async function pHome() {
 function invoiceTable(list) {
   if (!list.length) return '<div class="card empty">ما فيه فواتير</div>';
   return `<table class="t"><thead><tr><th>الرقم</th><th>الزبون</th><th class="hide-m">التاريخ</th><th>الحالة</th><th class="hide-m">التوصيل</th><th class="e">الإجمالي</th><th class="e hide-m">الباقي</th></tr></thead><tbody>
-  ${list.map(i => `<tr class="click" data-href="#invoice/${i.id}"><td class="num"><b>${esc(i.number)}</b></td><td>${esc(i.customer)}</td><td class="hide-m">${day(i.issue_date)}</td><td>${pill(i.state)}</td>
+  ${list.map(i => `<tr class="click g" data-href="#invoice/${i.id}"><td class="num m1"><b>${esc(i.number)}</b></td><td class="m2">${esc(i.customer)}</td><td class="hide-m">${day(i.issue_date)}</td><td class="m3">${pill(i.state)}</td>
   <td class="hide-m"><span class="pill ${i.delivery_status === 'delivered' ? 'p-paid' : 'p-grey'}">${esc(DELIV[i.delivery_status] || '')}</span></td>
-  <td class="e num" style="${i.state === 'void' ? 'text-decoration:line-through' : ''}">${omr(i.total)}</td><td class="e num hide-m ${i.due > 0 ? 'warn' : 'muted'}">${i.due > 0 ? omr(i.due) : '—'}</td></tr>`).join('')}</tbody></table>`;
+  <td class="e num m4" style="${i.state === 'void' ? 'text-decoration:line-through' : ''}">${omr(i.total)}</td><td class="e num hide-m ${i.due > 0 ? 'warn' : 'muted'}">${i.due > 0 ? omr(i.due) : '—'}</td></tr>`).join('')}</tbody></table>`;
 }
 function bindRows() { document.querySelectorAll('tr[data-href]').forEach(tr => tr.onclick = () => location.hash = tr.dataset.href); }
 
@@ -368,8 +438,8 @@ async function pEditor(id, presetCustomer = 0) {
       <label class="chk"><input type="checkbox" id="moves" ${!inv || inv.affects_stock ? 'checked' : ''}> ينقص من المخزون</label></div>
   </div>
   <h2>الأصناف</h2>
-  <div style="overflow-x:auto"><table class="t lines"><thead><tr><th style="min-width:210px">الصنف</th><th style="width:90px">الكمية</th><th style="width:110px">الوحدة</th><th style="width:110px">السعر</th><th style="min-width:150px">من شحنة</th><th class="e" style="width:100px">المجموع</th><th style="width:40px"></th></tr></thead><tbody id="lines"></tbody></table></div>
-  <div class="row" style="margin-top:10px"><select class="s" id="addP" style="max-width:340px"><option value="">+ أضف صنف…</option>${products.filter(p => p.active).map(p => `<option value="${p.id}">${esc(p.name)} · ${omr(p.price)}</option>`).join('')}<option value="manual">صنف يدوي</option></select></div>
+  <div class="lines" id="lines"></div>
+  <div class="add-line"><select class="s" id="addP"><option value="">+ أضف صنف…</option>${products.filter(p => p.active).map(p => `<option value="${p.id}">${esc(p.name)} · ${omr(p.price)}</option>`).join('')}<option value="manual">صنف يدوي</option></select></div>
   <div class="grid g2" style="margin-top:16px">
     <div class="card form">
       <label>ملاحظات على الفاتورة<textarea class="s" id="notes">${esc(inv ? inv.notes : '')}</textarea></label>
@@ -385,18 +455,24 @@ async function pEditor(id, presetCustomer = 0) {
     </div>
   </div>
   <div class="err" id="eErr" style="margin-top:10px"></div>
-  <div class="actions"><button class="btn" id="save">احفظ الفاتورة</button><a class="btn ghost" href="${inv ? '#invoice/' + inv.id : '#invoices'}">إلغاء</a></div>`;
+  <div class="savebar"><div class="sum"><span class="muted" style="font-size:12px">الإجمالي</span><b class="num" id="barTot">0.000</b></div>
+    <a class="btn ghost small" href="${inv ? '#invoice/' + inv.id : '#invoices'}">إلغاء</a><button class="btn" id="save">احفظ</button></div>`;
 
   const productById = pid => products.find(p => p.id === pid);
   function paintLines() {
     $('#lines').innerHTML = lines.map((l, k) => {
       const mine = batches.filter(b => b.product_id === l.product_id && (b.remaining > 0 || b.id === l.purchase_id));
-      return `<tr data-k="${k}"><td><input class="s" data-f="name" value="${esc(l.name)}">${l.code ? `<div class="muted num" style="font-size:11px;margin-top:2px">${esc(l.code)}</div>` : ''}</td>
-      <td><input class="s num" data-f="qty" inputmode="decimal" value="${esc(l.qty)}"></td><td><input class="s" data-f="unit" value="${esc(l.unit)}"></td>
-      <td><input class="s num" data-f="price" inputmode="decimal" value="${esc(l.price)}"></td>
-      <td>${mine.length ? `<select class="s" data-f="purchase_id"><option value="">بدون</option>${mine.map(b => `<option value="${b.id}" ${b.id === l.purchase_id ? 'selected' : ''}>${esc(b.number)} · باقي ${qty(b.remaining)}</option>`).join('')}</select>` : '<span class="muted">—</span>'}</td>
-      <td class="e num"><b>${omr(num(l.qty) * num(l.price))}</b></td><td><button class="btn xs ghost" data-del="${k}" title="شيل">✕</button></td></tr>`;
-    }).join('') || '<tr><td colspan="7" class="empty">أضف صنف من تحت</td></tr>';
+      return `<div class="ln card" data-k="${k}">
+        <div class="ln-top"><div style="flex:1;min-width:0"><input class="s" data-f="name" value="${esc(l.name)}" placeholder="اسم الصنف">${l.code ? `<div class="ln-code num">${esc(l.code)}</div>` : ''}</div>
+          <button class="btn xs ghost" data-del="${k}" type="button" aria-label="شيل الصنف">✕</button></div>
+        <div class="ln-grid">
+          <label>الكمية<input class="s num" data-f="qty" inputmode="decimal" value="${esc(l.qty)}"></label>
+          <label>الوحدة<input class="s" data-f="unit" value="${esc(l.unit)}"></label>
+          <label>السعر<input class="s num" data-f="price" inputmode="decimal" value="${esc(l.price)}"></label>
+          ${mine.length ? `<label class="full">من شحنة<select class="s" data-f="purchase_id"><option value="">بدون</option>${mine.map(b => `<option value="${b.id}" ${b.id === l.purchase_id ? 'selected' : ''}>${esc(b.number)} · باقي ${qty(b.remaining)}</option>`).join('')}</select></label>` : ''}
+        </div>
+        <div class="ln-tot"><span>المجموع</span><b class="num">${omr(num(l.qty) * num(l.price))}</b></div></div>`;
+    }).join('') || '<div class="card empty">أضف صنف من تحت</div>';
     totals();
   }
   function lineCost(l) {
@@ -409,14 +485,14 @@ async function pEditor(id, presetCustomer = 0) {
     const fee = num($('#fee').value), charge = $('#charge').checked;
     const tot = Math.max(0, sub - num($('#disc').value)) + (charge ? fee : 0);
     const cost = lines.reduce((a, l) => a + num(l.qty) * lineCost(l), 0) + fee;
-    $('#tSub').textContent = omr(sub); $('#tTot').textContent = omr(tot) + ' ر.ع'; $('#tProfit').textContent = omr(tot - cost);
+    $('#tSub').textContent = omr(sub); $('#tTot').textContent = omr(tot) + ' ر.ع'; $('#tProfit').textContent = omr(tot - cost); $('#barTot').textContent = omr(tot) + ' ر.ع';
   }
   $('#lines').addEventListener('input', e => {
-    const tr = e.target.closest('tr[data-k]'); if (!tr) return;
+    const tr = e.target.closest('[data-k]'); if (!tr) return;
     const l = lines[+tr.dataset.k], f = e.target.dataset.f;
     if (f === 'purchase_id') { l.purchase_id = e.target.value ? +e.target.value : null; l.unit_cost = null; }
     else l[f] = e.target.value;
-    tr.querySelector('td.e b').textContent = omr(num(l.qty) * num(l.price));
+    tr.querySelector('.ln-tot b').textContent = omr(num(l.qty) * num(l.price));
     totals();
   });
   $('#lines').addEventListener('change', e => { if (e.target.dataset.f === 'purchase_id') totals(); });
@@ -463,8 +539,8 @@ async function pCustomers() {
     const s = $('#q').value.trim().toLowerCase();
     const l = all.filter(c => (!owing || c.balance > 0.0005) && (!s || c.name.toLowerCase().includes(s) || (c.phone || '').includes(s)));
     $('#list').innerHTML = l.length ? `<table class="t"><thead><tr><th>الزبون</th><th class="hide-m">الجوال</th><th class="hide-m">العنوان</th><th class="e">الرصيد</th></tr></thead><tbody>
-      ${l.map(c => `<tr class="click" data-href="#customer/${c.id}"><td><b>${esc(c.name)}</b> ${c.active ? '' : '<span class="pill p-grey">موقف</span>'}</td><td class="hide-m num">${esc(c.phone)}</td><td class="hide-m muted">${esc(c.address)}</td>
-      <td class="e num ${c.balance > 0.0005 ? 'warn' : c.balance < -0.0005 ? 'good' : 'muted'}"><b>${omr(c.balance)}</b></td></tr>`).join('')}</tbody></table>` : '<div class="card empty">ما فيه زباين</div>';
+      ${l.map(c => `<tr class="click g" data-href="#customer/${c.id}"><td class="m1"><b>${esc(c.name)}</b> ${c.active ? '' : '<span class="pill p-grey">موقف</span>'}</td><td class="m2 num" style="direction:ltr;text-align:right">${esc(c.phone) || '&nbsp;'}</td><td class="hide-m muted">${esc(c.address)}</td>
+      <td class="e num m4 ${c.balance > 0.0005 ? 'warn' : c.balance < -0.0005 ? 'good' : 'muted'}"><b>${omr(c.balance)}</b></td></tr>`).join('')}</tbody></table>` : '<div class="card empty">ما فيه زباين</div>';
     bindRows();
     $('#sum').textContent = `${l.length} زبون · المجموع عليهم ${omr(l.reduce((a, c) => a + Math.max(0, c.balance), 0))} ر.ع`;
   };
@@ -579,7 +655,7 @@ async function pInventory(tab) {
   }
   view().innerHTML = `<h1 class="pg">المخزون والشحنات <span class="sp"></span>
     <div class="seg">${Object.entries(tabs).map(([k, v]) => `<button data-t="${k}" class="${tab === k ? 'on' : ''}">${v}</button>`).join('')}</div>
-    <button class="btn small" id="newP">+ شحنة</button><button class="btn small ghost" id="adj">± تعديل المخزون</button></h1>${body}`;
+    <a class="btn small ghost" href="#products">الأصناف</a><button class="btn small" id="newP">+ شحنة</button><button class="btn small ghost" id="adj">± تعديل المخزون</button></h1>${body}`;
   document.querySelectorAll('.seg button').forEach(b => b.onclick = () => location.hash = '#inventory/' + b.dataset.t);
   const reload = () => pInventory(tab);
   $('#newP').onclick = () => purchaseForm(null, products, reload);
@@ -668,7 +744,7 @@ async function pSettings() {
     ['الترقيم', [['prefix', 'بادئة الرقم'], ['next_no', 'رقم الفاتورة الجاية'], ['due_days', 'أيام الاستحقاق (معلومة)']]],
     ['آخر الفاتورة', [['footer', 'جملة الشكر']]],
   ];
-  view().innerHTML = `<h1 class="pg">إعدادات الجملة</h1><form id="sf" class="grid g2">
+  view().innerHTML = `<h1 class="pg">الإعدادات <span class="sp"></span><a class="btn small ghost" href="#products">الأصناف والأسعار</a><a class="btn small ghost" href="#inventory">المخزون</a></h1><form id="sf" class="grid g2">
     ${groups.map(([t, fs]) => `<div class="card form"><b>${t}</b>${fs.map(([k, l]) => `<label>${l}<input class="s ${['next_no', 'due_days', 'bank_account', 'transfer_mobile', 'cr_no'].includes(k) ? 'num' : ''}" name="${k}" value="${esc(s[k])}"></label>`).join('')}</div>`).join('')}
     <div style="grid-column:1/-1"><div class="err" id="sErr"></div><div class="actions"><button class="btn">احفظ</button></div>
     <p class="muted" style="font-size:12.5px">رقم الفاتورة الجاية لازم يكون أكبر من آخر رقم مستخدم.</p></div></form>`;

@@ -1,27 +1,50 @@
 import SwiftUI
 
-/// Wholesale entry (from More): its own sign-in, then the wholesale home.
+/// The whole app for a wholesale employee: only wholesale, its own sign-in, and a way back to the shops' sign-in.
+struct WholesaleShell: View {
+    let onExit: () -> Void
+    var body: some View {
+        NavigationStack { WholesaleRoot(standalone: true, onExit: onExit) }
+    }
+}
+
+/// Wholesale entry. From More (the shop owner) it opens straight away as admin; on its own it asks for a wholesale account.
 struct WholesaleRoot: View {
+    var standalone = false
+    var onExit: (() -> Void)? = nil
     @State private var signedIn = WSAPI.shared.signedIn
+    @State private var tryingOwner = false
 
     var body: some View {
         Group {
             if signedIn {
-                WSHome { signedIn = false }
+                WSHome(standalone: standalone, onExit: onExit) { signedIn = false }
+            } else if tryingOwner {
+                HStack { Spacer(); ProgressView(); Spacer() }.frame(maxHeight: .infinity)
             } else {
-                WSLoginView { signedIn = true }
+                WSLoginView(standalone: standalone, onExit: onExit) { signedIn = true }
             }
         }
         .navigationTitle("الجملة")
         .navigationBarTitleDisplayMode(.inline)
+        .task {
+            // The owner is already signed in to Açaí Dose: no second password needed
+            guard !standalone, !signedIn, TokenStore.get(.acai) != nil else { return }
+            tryingOwner = true
+            if let r = try? await WSAPI.shared.post("owner_enter", ["app": "owner-ios"], asShopOwner: true), !r["token"].string.isEmpty {
+                WSToken.set(r["token"].string)
+                signedIn = true
+            }
+            tryingOwner = false
+        }
     }
 }
 
-/// Sign in with the wholesale account. The first time (no account yet) the Açaí Dose owner creates it here.
+/// Sign in with a wholesale account (the owner gives each employee a username and password from Wholesale → Settings → Accounts).
 struct WSLoginView: View {
+    var standalone = false
+    var onExit: (() -> Void)? = nil
     let onLogin: () -> Void
-    @State private var hasAccount: Bool?
-    @State private var creating = false
     @State private var user = ""
     @State private var pass = ""
     @State private var busy = false
@@ -34,74 +57,44 @@ struct WSLoginView: View {
                     Image(systemName: "shippingbox.and.arrow.backward.fill")
                         .font(.system(size: 34, weight: .semibold)).foregroundStyle(Color.cream)
                         .frame(width: 76, height: 76).background(Color.brand, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    Text("فواتير الجملة").font(.title2.bold())
-                    Text("حسابات وفواتير منفصلة، ما تدخل في مبيعات أساي دوز ولا كرك دوز")
+                    Text("الجملة").font(.title2.bold())
+                    Text("حساب الجملة منفصل، وما يشوف مبيعات أساي دوز ولا كرك دوز")
                         .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 8)
                 .listRowBackground(Color.clear)
             }
-            if hasAccount == nil {
-                Section { HStack { Spacer(); ProgressView(); Spacer() } }
-            } else {
+            Section {
+                TextField("اسم المستخدم", text: $user)
+                    .textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .environment(\.layoutDirection, .leftToRight).multilineTextAlignment(.leading)
+                SecureField("كلمة السر", text: $pass)
+                    .textContentType(.password)
+            } header: { Text("دخول الجملة") } footer: {
+                Text("اسم المستخدم وكلمة السر يعطيك إياها صاحب المحل.")
+            }
+            if !err.isEmpty {
+                Section { Text(err).foregroundStyle(Color.bad).font(.subheadline.weight(.semibold)) }
+            }
+            Section {
+                Button { Task { await go() } } label: {
+                    HStack { Spacer(); if busy { ProgressView() } else { Text("دخول").bold() }; Spacer() }
+                }
+                .disabled(busy || user.trimmingCharacters(in: .whitespaces).isEmpty || pass.isEmpty)
+            }
+            if standalone, let onExit {
                 Section {
-                    TextField("اسم المستخدم", text: $user)
-                        .textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .environment(\.layoutDirection, .leftToRight).multilineTextAlignment(.leading)
-                    SecureField(creating ? "كلمة السر (٦ حروف أو أكثر)" : "كلمة السر", text: $pass)
-                        .textContentType(creating ? .newPassword : .password)
-                } header: {
-                    Text(creating ? (hasAccount == true ? "اسم مستخدم وكلمة سر جديدة" : "سوّ حساب الجملة") : "دخول حساب الجملة")
-                } footer: {
-                    if creating {
-                        Text(hasAccount == true
-                             ? "يغيّر بيانات دخول حساب الجملة ويطلع أي جهاز داخل فيه. يحتاج تكون داخل بحساب صاحب المحل في أساي دوز."
-                             : "أول مرة: سوّ حساب خاص بالجملة. يحتاج تكون داخل بحساب صاحب المحل في أساي دوز.")
-                    }
-                }
-                if !err.isEmpty {
-                    Section { Text(err).foregroundStyle(Color.bad).font(.subheadline.weight(.semibold)) }
-                }
-                Section {
-                    Button { Task { await go() } } label: {
-                        HStack {
-                            Spacer()
-                            if busy { ProgressView() } else { Text(creating ? "احفظ وادخل" : "دخول").bold() }
-                            Spacer()
-                        }
-                    }
-                    .disabled(busy || user.trimmingCharacters(in: .whitespaces).isEmpty || pass.isEmpty)
-                }
-                if hasAccount == true {
-                    Section {
-                        Button(creating ? "عندي الحساب، أبي أدخل" : "نسيت كلمة السر؟ غيّرها") { creating.toggle(); err = "" }
-                            .font(.footnote)
-                    }
+                    Button { onExit() } label: { Label("دخول المحلات (صاحب المحل)", systemImage: "building.2") }
                 }
             }
-        }
-        .task { await loadStatus() }
-    }
-
-    private func loadStatus() async {
-        do {
-            let r = try await WSAPI.shared.get("status")
-            hasAccount = r["has_account"].bool
-            creating = !(hasAccount ?? true)
-        } catch {
-            hasAccount = true
-            err = wsErr(error)
         }
     }
 
     private func go() async {
         busy = true; err = ""
         defer { busy = false }
-        let body: [String: Any] = ["username": user.trimmingCharacters(in: .whitespaces), "password": pass, "app": "owner-ios"]
         do {
-            let r: J
-            if creating { r = try await WSAPI.shared.post("setup", body, asShopOwner: true) }
-            else { r = try await WSAPI.shared.post("login", body) }
+            let r = try await WSAPI.shared.post("login", ["username": user.trimmingCharacters(in: .whitespaces), "password": pass, "app": "owner-ios"])
             let t = r["token"].string
             guard !t.isEmpty else { err = errText(""); return }
             WSToken.set(t)
@@ -116,6 +109,8 @@ struct WSLoginView: View {
 
 /// Wholesale home: what customers owe, this month, latest invoices, and the way to everything else.
 struct WSHome: View {
+    var standalone = false
+    var onExit: (() -> Void)? = nil
     let onLogout: () -> Void
     @Environment(Toaster.self) private var toaster
     @State private var d: J = J(nil)
@@ -162,7 +157,10 @@ struct WSHome: View {
                 NavigationLink { WSCustomersView() } label: { navRow("person.2.fill", .accent2, "الزباين", "الرصيد وكشف الحساب والدفعات") }
                 NavigationLink { WSInventoryView() } label: { navRow("shippingbox.fill", .good, "المخزون والشحنات", "الكمية الحالية، الشحنات، تعديل المخزون") }
                 NavigationLink { WSProductsView() } label: { navRow("tag.fill", .indigo, "الأصناف", "الأسعار والتكلفة وحد إعادة الطلب") }
-                NavigationLink { WSSettingsView() } label: { navRow("gearshape.fill", .gray, "الإعدادات", "بيانات الشركة والبنك وترقيم الفواتير") }
+                NavigationLink { WSSettingsView(isAdmin: d["me"]["role"].string == "admin") } label: { navRow("gearshape.fill", .gray, "الإعدادات", "بيانات الشركة والبنك والترقيم") }
+                if d["me"]["role"].string == "admin" {
+                    NavigationLink { WSUsersView() } label: { navRow("person.badge.key.fill", .brand, "حسابات الموظفين", "دخول خاص بالجملة، ما يشوف المحلات") }
+                }
             }
 
             if !d["low_stock"].array.isEmpty {
@@ -214,6 +212,8 @@ struct WSHome: View {
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Menu {
+                    if !d["me"]["username"].string.isEmpty { Text("داخل باسم \(d["me"]["username"].string)") }
+                    if standalone, let onExit { Button { onExit() } label: { Label("دخول المحلات", systemImage: "building.2") } }
                     Button(role: .destructive) { askLogout = true } label: { Label("خروج من حساب الجملة", systemImage: "rectangle.portrait.and.arrow.right") }
                 } label: { Image(systemName: "ellipsis.circle") }
             }

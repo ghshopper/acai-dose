@@ -384,6 +384,7 @@ struct WSProductEditor: View {
 
 /// Company details printed on invoices, bank details, and numbering.
 struct WSSettingsView: View {
+    var isAdmin = true
     @Environment(Toaster.self) private var toaster
     @State private var s: [String: String] = [:]
     @State private var loaded = false
@@ -410,16 +411,21 @@ struct WSSettingsView: View {
                                 Text(f.1).font(.caption).foregroundStyle(.secondary)
                                 TextField(f.1, text: Binding(get: { s[f.0] ?? "" }, set: { s[f.0] = $0 }))
                                     .keyboardType(["next_no", "due_days"].contains(f.0) ? .numberPad : .default)
+                                    .disabled(!isAdmin)
                             }
                         }
                     }
                 }
-                Section {
-                    Button { Task { await save() } } label: {
-                        HStack { Spacer(); if busy { ProgressView() } else { Text("احفظ").bold() }; Spacer() }
-                    }
-                    .disabled(busy)
-                } footer: { Text("رقم الفاتورة الجاية لازم يكون أكبر من آخر رقم مستخدم.") }
+                if isAdmin {
+                    Section {
+                        Button { Task { await save() } } label: {
+                            HStack { Spacer(); if busy { ProgressView() } else { Text("احفظ").bold() }; Spacer() }
+                        }
+                        .disabled(busy)
+                    } footer: { Text("رقم الفاتورة الجاية لازم يكون أكبر من آخر رقم مستخدم.") }
+                } else {
+                    Section { Text("صاحب المحل بس يقدر يغير الإعدادات.").foregroundStyle(.secondary) }
+                }
             }
         }
         .navigationTitle("إعدادات الجملة")
@@ -443,5 +449,118 @@ struct WSSettingsView: View {
             toaster.show("انحفظت الإعدادات")
             await load()
         } catch { toaster.show(wsErr(error), ok: false) }
+    }
+}
+
+
+/// Admin: wholesale accounts. An employee signs in with these and sees only wholesale, never the shops.
+struct WSUsersView: View {
+    @Environment(Toaster.self) private var toaster
+    @State private var users: [J] = []
+    @State private var me = 0
+    @State private var edit: J?
+    @State private var adding = false
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(users, id: \.self) { u in
+                    Button { edit = u } label: {
+                        HStack {
+                            Image(systemName: u["role"].string == "admin" ? "crown.fill" : "person.fill")
+                                .foregroundStyle(u["role"].string == "admin" ? Color.accent2 : Color.ink)
+                                .frame(width: 28)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(u["username"].string).font(.body.weight(.semibold)).environment(\.layoutDirection, .leftToRight)
+                                Text(u["role"].string == "admin" ? "صاحب المحل (كل شي)" : "موظف الجملة").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if u["id"].int == me { Tag(text: "أنت") }
+                            if !u["active"].bool { Tag(text: "موقف", bg: Color.gray.opacity(0.2), fg: .gray) }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            } footer: {
+                Text("الموظف يفتح تطبيق أساي دوز، ويختار «الجملة» فوق في صفحة الدخول، ويدخل باسمه وكلمة سره. أو من الموقع order.acaiee.com/wholesale. ما يقدر يشوف مبيعات المحلات ولا يغير الإعدادات.")
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("حسابات الموظفين")
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { adding = true } label: { Image(systemName: "person.badge.plus") } } }
+        .task { await load() }
+        .refreshable { await load() }
+        .sheet(isPresented: $adding) { WSUserEditor(existing: nil, isMe: false) { toaster.show("انضاف الحساب"); Task { await load() } } }
+        .sheet(item: Binding(get: { edit.map { WSJItem(j: $0) } }, set: { edit = $0?.j })) { it in
+            WSUserEditor(existing: it.j, isMe: it.j["id"].int == me) { toaster.show("انحفظ"); Task { await load() } }
+        }
+    }
+
+    private func load() async {
+        do {
+            let r = try await WSAPI.shared.get("users")
+            users = r["users"].array; me = r["me"].int
+        } catch { toaster.show(wsErr(error), ok: false) }
+    }
+}
+
+struct WSUserEditor: View {
+    let existing: J?
+    let isMe: Bool
+    let onDone: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var username = ""
+    @State private var password = ""
+    @State private var admin = false
+    @State private var active = true
+    @State private var busy = false
+    @State private var err = ""
+    @State private var askDelete = false
+
+    private var canSave: Bool {
+        let u = username.trimmingCharacters(in: .whitespaces)
+        return u.count >= 3 && (existing != nil || password.count >= 6)
+    }
+
+    var body: some View {
+        FormSheet(title: existing == nil ? "حساب موظف جديد" : "عدّل الحساب", busy: busy, err: err, canSave: canSave, onSave: { Task { await save() } }) {
+            Section {
+                TextField("اسم المستخدم (إنجليزي)", text: $username)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .environment(\.layoutDirection, .leftToRight).multilineTextAlignment(.leading)
+                SecureField(existing == nil ? "كلمة السر (٦ حروف أو أكثر)" : "كلمة سر جديدة (اتركها فاضية إذا ما تبي تغيرها)", text: $password)
+            } footer: { Text("أعطِ الموظف اسم المستخدم وكلمة السر. تغيير كلمة السر يطلّعه من كل الأجهزة.") }
+            if !isMe {
+                Section {
+                    Toggle("صلاحيات صاحب المحل (الإعدادات والحسابات)", isOn: $admin)
+                    if existing != nil { Toggle("الحساب شغّال", isOn: $active) }
+                    if existing != nil { Button("احذف الحساب", role: .destructive) { askDelete = true } }
+                }
+            }
+        }
+        .onAppear {
+            guard let e = existing else { return }
+            username = e["username"].string; admin = e["role"].string == "admin"; active = e["active"].bool
+        }
+        .confirmationDialog("تحذف الحساب؟", isPresented: $askDelete, titleVisibility: .visible) {
+            Button("احذف", role: .destructive) { Task { await delete() } }
+            Button("رجوع", role: .cancel) {}
+        }
+    }
+
+    private func save() async {
+        busy = true; err = ""
+        var body: [String: Any] = ["username": username.trimmingCharacters(in: .whitespaces), "role": (admin || isMe) ? "admin" : "staff", "active": isMe ? true : active]
+        if !password.isEmpty { body["password"] = password }
+        if let e = existing { body["id"] = e["id"].int }
+        do { try await WSAPI.shared.post("user_save", body); onDone(); dismiss() }
+        catch { err = wsErr(error); busy = false }
+    }
+
+    private func delete() async {
+        guard let e = existing else { return }
+        do { try await WSAPI.shared.post("user_delete", ["id": e["id"].int]); onDone(); dismiss() }
+        catch { err = wsErr(error) }
     }
 }

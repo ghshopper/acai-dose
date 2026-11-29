@@ -2,6 +2,7 @@ import SwiftUI
 
 struct LoginView: View {
     let onLogin: () -> Void
+    var onWholesale: () -> Void = {}
     @State private var user = ""
     @State private var pass = ""
     @State private var busy = false
@@ -13,8 +14,11 @@ struct LoginView: View {
             Color.brand.ignoresSafeArea()
             ScrollView {
                 VStack(spacing: 10) {
-                    Picker("المحل", selection: Binding(get: { BizStore.shared.current }, set: { BizStore.shared.current = $0 })) {
-                        ForEach(Biz.allCases) { b in Text(b.name).tag(b) }
+                    Picker("المحل", selection: Binding(get: { BizStore.shared.current.rawValue }, set: { v in
+                        if v == "wholesale" { onWholesale() } else if let b = Biz(rawValue: v) { BizStore.shared.current = b }
+                    })) {
+                        ForEach(Biz.allCases) { b in Text(b.name).tag(b.rawValue) }
+                        Text("الجملة").tag("wholesale")
                     }
                     .pickerStyle(.segmented)
                     .padding(.top, 24)

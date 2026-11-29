@@ -39,8 +39,10 @@ Invoices for cafés and shops that buy açaí in bulk, kept apart from both shop
 `ws_` tables (customers, products, shipments, stock adjustments, invoices, payments, settings) and its own account.
 Nothing here touches Açaí Dose or Karak Dose sales, expenses, reports or the management API.
 
-- Owner app → More → الجملة. The first time, the Açaí Dose owner (signed in) creates the wholesale account there;
-  the same screen resets its password later. The app sends the wholesale token as `X-WS-Token`.
+- Owner app → More → الجملة opens straight away as the wholesale admin (`owner_enter`, proved by the shop owner's own token or
+  dashboard session). The admin adds employee accounts in Wholesale → حسابات الموظفين.
+- A wholesale employee picks «الجملة» on the app's sign-in screen (or opens `/wholesale`) and signs in with their own account:
+  they see only wholesale, never the shops; staff can't change Settings or accounts. The app sends the wholesale token as `X-WS-Token`.
 - Invoices: partial payments, customer balance and statement, delivery fee (charged or not) and status, cost and profit
   (only in the app), optional sale from a particular shipment (its landed cost). Numbers continue from Settings → next number.
 - Stock = opening stock + received shipments − sold on invoices that move stock + adjustments.

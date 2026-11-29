@@ -32,8 +32,19 @@ struct AcaiOwnerApp: App {
 struct RootView: View {
     enum Gate: Equatable { case loading, signedOut, signedIn, offline(String) }
     @State private var gate: Gate = .loading
+    /// Wholesale employee on this phone: only the wholesale screens, never the shops' sales
+    @AppStorage("ws_mode") private var wsMode = false
 
     var body: some View {
+        if wsMode {
+            WholesaleShell { wsMode = false }
+                .tint(.ink)
+        } else {
+            shops
+        }
+    }
+
+    private var shops: some View {
         Group {
             switch gate {
             case .loading:
@@ -49,7 +60,7 @@ struct RootView: View {
                     }
                 }
             case .signedOut:
-                LoginView { gate = .signedIn }
+                LoginView(onLogin: { gate = .signedIn }, onWholesale: { wsMode = true })
             case .signedIn:
                 MainTabs { Task { await logout() } }
             }

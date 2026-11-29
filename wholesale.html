@@ -168,12 +168,12 @@ input[type=date].s::-webkit-date-and-time-value{text-align:start}
   <form class="login card" id="loginForm" autocomplete="on">
     <div class="brand" style="justify-content:center;color:var(--p)"><span class="dot" style="background:var(--p)"></span><div style="font-size:20px">AÇAÍ DISTRIBUTION<small style="color:var(--muted)">WHOLESALE</small></div></div>
     <h1 class="lal" id="loginTitle">دخول الجملة</h1>
-    <p class="muted" id="loginNote" style="margin:0;text-align:center;font-size:14px">حساب الجملة منفصل عن حساب المحل</p>
+    <p class="muted" id="loginNote" style="margin:0;text-align:center;font-size:14px">حساب الجملة منفصل، وما يشوف مبيعات أساي دوز ولا كرك دوز</p>
     <div class="field"><label for="lu">اسم المستخدم</label><input id="lu" autocomplete="username" required dir="ltr"></div>
     <div class="field"><label for="lp">كلمة السر</label><input id="lp" type="password" autocomplete="current-password" required></div>
     <div class="err" id="loginErr" role="alert"></div>
     <button class="btn" type="submit" id="loginBtn">دخول</button>
-    <button class="switch" type="button" id="loginSwitch">نسيت كلمة السر؟ غيّرها</button>
+    <button class="switch" type="button" id="ownerBtn">أنا صاحب المحل: ادخل بحساب أساي دوز</button>
   </form>
 </div>
 
@@ -258,33 +258,31 @@ $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeM
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 
 /* ---------- login ---------- */
-let creating = false, hasAccount = true;
-async function showLogin() {
+let ROLE = 'staff', ME = '';
+function showLogin() {
   $('#app').classList.add('hidden'); $('#login').classList.remove('hidden');
-  try { hasAccount = (await api('status')).has_account; } catch (_) { hasAccount = true; }
-  creating = !hasAccount; paintLogin();
 }
-function paintLogin() {
-  $('#loginTitle').textContent = creating ? (hasAccount ? 'بيانات دخول جديدة' : 'سوّ حساب الجملة') : 'دخول الجملة';
-  $('#loginNote').textContent = creating ? 'يحتاج تكون داخل بحساب صاحب المحل في داشبورد أساي دوز على نفس المتصفح' : 'حساب الجملة منفصل عن حساب المحل';
-  $('#loginBtn').textContent = creating ? 'احفظ وادخل' : 'دخول';
-  $('#loginSwitch').classList.toggle('hidden', !hasAccount);
-  $('#loginSwitch').textContent = creating ? 'عندي الحساب، أبي أدخل' : 'نسيت كلمة السر؟ غيّرها';
-  $('#lp').autocomplete = creating ? 'new-password' : 'current-password';
-}
-$('#loginSwitch').onclick = () => { creating = !creating; $('#loginErr').textContent = ''; paintLogin(); };
 $('#loginForm').onsubmit = async e => {
   e.preventDefault(); $('#loginErr').textContent = ''; $('#loginBtn').disabled = true;
   try {
-    const r = await api(creating ? 'setup' : 'login', {}, {username: $('#lu').value.trim(), password: $('#lp').value, app: 'web'});
-    setToken(r.token); $('#lp').value = ''; start();
+    const r = await api('login', {}, {username: $('#lu').value.trim(), password: $('#lp').value, app: 'web'});
+    setToken(r.token); $('#lp').value = ''; begin();
   } catch (err) { $('#loginErr').textContent = errText(err); }
   finally { $('#loginBtn').disabled = false; }
+};
+// The owner signed in to the Açaí Dose dashboard in this browser opens wholesale without a second password
+$('#ownerBtn').onclick = async () => {
+  $('#loginErr').textContent = '';
+  try { const r = await api('owner_enter', {}, {app: 'web'}); setToken(r.token); begin(); }
+  catch (err) { $('#loginErr').textContent = err?.code === 'forbidden' ? 'افتح داشبورد أساي دوز وادخل بحساب صاحب المحل في نفس المتصفح، وبعدين ارجع هنا' : errText(err); }
 };
 $('#logout2').onclick = () => $('#logout').click();
 $('#logout').onclick = async () => { try { await api('logout', {}, {}); } catch (_) {} setToken(''); showLogin(); };
 
-function start() { $('#login').classList.add('hidden'); $('#app').classList.remove('hidden'); route(); }
+async function begin() {
+  try { const m = await api('me'); ROLE = m.role; ME = m.username; } catch (_) { return showLogin(); }
+  $('#login').classList.add('hidden'); $('#app').classList.remove('hidden'); route();
+}
 
 /* ---------- routing ---------- */
 window.addEventListener('hashchange', route);
@@ -745,9 +743,12 @@ async function pSettings() {
     ['آخر الفاتورة', [['footer', 'جملة الشكر']]],
   ];
   view().innerHTML = `<h1 class="pg">الإعدادات <span class="sp"></span><a class="btn small ghost" href="#products">الأصناف والأسعار</a><a class="btn small ghost" href="#inventory">المخزون</a></h1><form id="sf" class="grid g2">
-    ${groups.map(([t, fs]) => `<div class="card form"><b>${t}</b>${fs.map(([k, l]) => `<label>${l}<input class="s ${['next_no', 'due_days', 'bank_account', 'transfer_mobile', 'cr_no'].includes(k) ? 'num' : ''}" name="${k}" value="${esc(s[k])}"></label>`).join('')}</div>`).join('')}
-    <div style="grid-column:1/-1"><div class="err" id="sErr"></div><div class="actions"><button class="btn">احفظ</button></div>
-    <p class="muted" style="font-size:12.5px">رقم الفاتورة الجاية لازم يكون أكبر من آخر رقم مستخدم.</p></div></form>`;
+    ${groups.map(([t, fs]) => `<div class="card form"><b>${t}</b>${fs.map(([k, l]) => `<label>${l}<input class="s ${['next_no', 'due_days', 'bank_account', 'transfer_mobile', 'cr_no'].includes(k) ? 'num' : ''}" name="${k}" value="${esc(s[k])}" ${ROLE === 'admin' ? '' : 'disabled'}></label>`).join('')}</div>`).join('')}
+    <div style="grid-column:1/-1">${ROLE === 'admin' ? `<div class="err" id="sErr"></div><div class="actions"><button class="btn">احفظ</button></div>
+    <p class="muted" style="font-size:12.5px">رقم الفاتورة الجاية لازم يكون أكبر من آخر رقم مستخدم.</p>` : '<p class="muted">صاحب المحل بس يقدر يغير الإعدادات.</p>'}</div></form>
+    ${ROLE === 'admin' ? '<h2 class="row">حسابات الموظفين <span class="sp"></span><button class="btn small" id="addU">+ حساب موظف</button></h2><div id="users"></div><p class="muted" style="font-size:12.5px">الموظف يدخل من order.acaiee.com/wholesale، أو من تطبيق أساي دوز باختيار «الجملة» في صفحة الدخول. ما يشوف مبيعات المحلات ولا يغير الإعدادات.</p>' : ''}
+    <p class="muted" style="font-size:12.5px;margin-top:20px">داخل باسم <b class="num">${esc(ME)}</b></p>`;
+  if (ROLE === 'admin') { paintUsers(); $('#addU').onclick = () => userForm(null, paintUsers); }
   $('#sf').onsubmit = async e => {
     e.preventDefault(); const body = {};
     groups.forEach(([, fs]) => fs.forEach(([k]) => body[k] = e.target[k].value));
@@ -755,8 +756,37 @@ async function pSettings() {
   };
 }
 
+async function paintUsers() {
+  const r = await api('users');
+  $('#users').innerHTML = `<table class="t"><tbody>${r.users.map(u => `<tr class="click" data-uid="${u.id}"><td class="m1"><b class="num">${esc(u.username)}</b> ${u.id === r.me ? '<span class="pill p-grey">أنت</span>' : ''} ${u.active ? '' : '<span class="pill p-void">موقف</span>'}</td>
+    <td class="e">${u.role === 'admin' ? 'صاحب المحل' : 'موظف الجملة'}</td></tr>`).join('')}</tbody></table>`;
+  document.querySelectorAll('[data-uid]').forEach(tr => tr.onclick = () => userForm(r.users.find(u => u.id === +tr.dataset.uid), paintUsers, r.me));
+}
+function userForm(u, onDone, me) {
+  const self = u && u.id === me;
+  openModal(`<h3>${u ? 'عدّل الحساب' : 'حساب موظف جديد'}</h3><form class="form" id="uf">
+    <label>اسم المستخدم (إنجليزي)<input class="s num" name="username" required value="${esc(u?.username)}" autocomplete="off"></label>
+    <label>${u ? 'كلمة سر جديدة (اتركها فاضية إذا ما تبي تغيرها)' : 'كلمة السر (٦ حروف أو أكثر)'}<input class="s" type="password" name="password" autocomplete="new-password" ${u ? '' : 'required minlength="6"'}></label>
+    ${self ? '' : `<label class="chk"><input type="checkbox" name="admin" ${u?.role === 'admin' ? 'checked' : ''}> صلاحيات صاحب المحل (الإعدادات والحسابات)</label>
+    ${u ? `<label class="chk"><input type="checkbox" name="active" ${u.active ? 'checked' : ''}> الحساب شغّال</label>` : ''}`}
+    <div class="err" id="ufErr"></div>
+    <div class="actions"><button class="btn small">احفظ</button><button type="button" class="btn small ghost" data-close>إلغاء</button>${u && !self ? '<span class="sp"></span><button type="button" class="btn small red" id="uDel">احذف</button>' : ''}</div></form>`);
+  $('[data-close]').onclick = closeModal;
+  $('#uf').onsubmit = async e => {
+    e.preventDefault(); const f = e.target.elements;
+    const body = {username: f.username.value.trim(), role: self || (f.admin && f.admin.checked) ? 'admin' : 'staff', active: self ? true : (f.active ? f.active.checked : true)};
+    if (f.password.value) body.password = f.password.value;
+    if (u) body.id = u.id;
+    try { await api('user_save', {}, body); closeModal(); toast('انحفظ'); onDone(); } catch (err) { $('#ufErr').textContent = errText(err); }
+  };
+  if ($('#uDel')) $('#uDel').onclick = async () => {
+    if (!confirm('تحذف الحساب؟')) return;
+    try { await api('user_delete', {}, {id: u.id}); closeModal(); toast('انحذف'); onDone(); } catch (err) { $('#ufErr').textContent = errText(err); }
+  };
+}
+
 /* ---------- go ---------- */
-if (TOKEN) api('me').then(start).catch(() => showLogin()); else showLogin();
+if (TOKEN) begin(); else showLogin();
 </script>
 </body>
 </html>

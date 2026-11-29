@@ -15,7 +15,7 @@ function ws_schema(): void {
     static $done = false;
     if ($done) return;
     $done = true;
-    try { db()->query("SELECT v FROM ws_settings WHERE k = 'schema_v'")->fetch(); if (ws_setting('schema_v') === '1') return; }
+    try { db()->query("SELECT v FROM ws_settings WHERE k = 'schema_v'")->fetch(); if (ws_setting('schema_v') === '2') return; }
     catch (Throwable $e) { /* first run: create below */ }
     $my = is_mysql();
     $id = $my ? 'INT UNSIGNED AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
@@ -23,7 +23,7 @@ function ws_schema(): void {
     foreach ([
         "CREATE TABLE IF NOT EXISTS ws_settings (k VARCHAR(40) PRIMARY KEY, v TEXT NOT NULL)$eng",
         "CREATE TABLE IF NOT EXISTS ws_users (id $id, username VARCHAR(60) NOT NULL UNIQUE, pass_hash VARCHAR(255) NOT NULL,
-            active TINYINT NOT NULL DEFAULT 1, created_at DATETIME NOT NULL)$eng",
+            role VARCHAR(10) NOT NULL DEFAULT 'staff', active TINYINT NOT NULL DEFAULT 1, created_at DATETIME NOT NULL)$eng",
         "CREATE TABLE IF NOT EXISTS ws_tokens (id $id, user_id INT NOT NULL, token_hash CHAR(64) NOT NULL UNIQUE,
             label VARCHAR(40) NOT NULL DEFAULT '', created_at DATETIME NOT NULL, last_used DATETIME NULL)$eng",
         "CREATE TABLE IF NOT EXISTS ws_customers (id $id, name VARCHAR(120) NOT NULL, phone VARCHAR(30) NOT NULL DEFAULT '',
@@ -69,7 +69,10 @@ function ws_schema(): void {
     foreach ($defaults as $k => $v) if (!db()->query('SELECT 1 FROM ws_settings WHERE k = ' . db()->quote($k))->fetch()) ws_set($k, $v);
     if (!(int)db()->query('SELECT COUNT(*) c FROM ws_products')->fetch()['c'])
         q('INSERT INTO ws_products (code, name, unit, price, cost, reorder_point, active, sort) VALUES (?,?,?,?,?,?,1,1)', ['AC-001', 'Açaí Puree — 5L Tub (Frozen)', '5L Tub', 19, 0, 30]);
-    ws_set('schema_v', '1');
+    // v2: wholesale accounts have a role (admin = the owner, staff = the wholesale employee)
+    $cols = array_map(fn($c) => $c['Field'] ?? $c['name'], db()->query($my ? 'SHOW COLUMNS FROM ws_users' : 'PRAGMA table_info(ws_users)')->fetchAll());
+    if (!in_array('role', $cols, true)) { db()->exec("ALTER TABLE ws_users ADD COLUMN role VARCHAR(10) NOT NULL DEFAULT 'staff'"); db()->exec("UPDATE ws_users SET role = 'admin'"); }
+    ws_set('schema_v', '2');
 }
 
 function ws_setting(string $k, string $d = ''): string { $r = q('SELECT v FROM ws_settings WHERE k = ?', [$k])->fetch(); return $r ? (string)$r['v'] : $d; }
@@ -94,11 +97,13 @@ function ws_issue(int $uid, string $label): string {
 function ws_user(): array {
     $t = ws_token_in();
     if ($t === '') fail('login_required', 401);
-    $u = q('SELECT u.id, u.username, u.active, t.id tid, t.last_used FROM ws_tokens t JOIN ws_users u ON u.id = t.user_id WHERE t.token_hash = ?', [hash('sha256', $t)])->fetch();
+    $u = q('SELECT u.id, u.username, u.role, u.active, t.id tid, t.last_used FROM ws_tokens t JOIN ws_users u ON u.id = t.user_id WHERE t.token_hash = ?', [hash('sha256', $t)])->fetch();
     if (!$u || !(int)$u['active']) fail('login_required', 401);
     if (!$u['last_used'] || strtotime((string)$u['last_used']) < time() - 3600) q('UPDATE ws_tokens SET last_used = ? WHERE id = ?', [now(), (int)$u['tid']]);
-    return ['id' => (int)$u['id'], 'username' => $u['username']];
+    return ['id' => (int)$u['id'], 'username' => $u['username'], 'role' => $u['role'] === 'admin' ? 'admin' : 'staff'];
 }
+function ws_admin(): array { $u = ws_user(); if ($u['role'] !== 'admin') fail('forbidden', 403); return $u; }
+function ws_user_row(array $u): array { return ['id' => (int)$u['id'], 'username' => $u['username'], 'role' => $u['role'] === 'admin' ? 'admin' : 'staff', 'active' => (int)$u['active'] === 1, 'created_at' => $u['created_at']]; }
 /** The Açaí Dose owner (their own app token in X-Auth-Token): may create or reset the wholesale account. */
 function shop_owner(): void {
     $u = user();
@@ -264,22 +269,56 @@ case 'view':   // public: the invoice page by its secret link (what the customer
 case 'status':   // public: is there a wholesale account yet (the app shows "create" or "sign in")
     out(['has_account' => (int)q('SELECT COUNT(*) c FROM ws_users')->fetch()['c'] > 0]);
 
-case 'setup':   // the Açaí Dose owner creates the wholesale account (first time), or sets a new password for it
+case 'owner_enter':   // the Açaí Dose owner (signed in to the shop) opens wholesale without a second password, as its admin
     $post(); shop_owner();
+    $a = q("SELECT * FROM ws_users WHERE role = 'admin' AND active = 1 ORDER BY id LIMIT 1")->fetch();
+    if (!$a) {
+        $name = q("SELECT 1 FROM ws_users WHERE username = 'owner'")->fetch() ? 'owner' . random_int(100, 999) : 'owner';
+        q('INSERT INTO ws_users (username, pass_hash, role, active, created_at) VALUES (?,?,?,1,?)', [$name, password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT), 'admin', now()]);
+        $a = q('SELECT * FROM ws_users WHERE id = ?', [(int)db()->lastInsertId()])->fetch();
+    }
+    out(['username' => $a['username'], 'role' => 'admin', 'token' => ws_issue((int)$a['id'], clean((string)($in['app'] ?? 'owner'), 40))]);
+
+case 'users':   // admin: the wholesale accounts (the owner and the employees)
+    $me = ws_admin();
+    out(['me' => $me['id'], 'users' => array_map('ws_user_row', q('SELECT * FROM ws_users ORDER BY role, username')->fetchAll())]);
+
+case 'user_save':   // admin: add an employee (username + password) or change one (new password optional, turn off/on)
+    $post(); $me = ws_admin();
     $un = clean($in['username'] ?? '', 60); $pw = (string)($in['password'] ?? '');
     if (!preg_match('/^[A-Za-z0-9_.-]{3,60}$/', $un)) fail('bad_username');
-    if (strlen($pw) < 6) fail('short_password');
-    $ex = q('SELECT id FROM ws_users ORDER BY id LIMIT 1')->fetch();
-    if ($ex) { q('UPDATE ws_users SET username = ?, pass_hash = ?, active = 1 WHERE id = ?', [$un, password_hash($pw, PASSWORD_DEFAULT), (int)$ex['id']]); q('DELETE FROM ws_tokens'); $uid = (int)$ex['id']; }
-    else { q('INSERT INTO ws_users (username, pass_hash, active, created_at) VALUES (?,?,1,?)', [$un, password_hash($pw, PASSWORD_DEFAULT), now()]); $uid = (int)db()->lastInsertId(); }
-    out(['ok' => true, 'username' => $un, 'token' => ws_issue($uid, clean((string)($in['app'] ?? 'app'), 40))]);
+    $role = ($in['role'] ?? '') === 'admin' ? 'admin' : 'staff';
+    $active = !isset($in['active']) || !empty($in['active']) ? 1 : 0;
+    $taken = q('SELECT id FROM ws_users WHERE username = ?', [$un])->fetch();
+    if ($id = (int)($in['id'] ?? 0)) {
+        if (!q('SELECT 1 FROM ws_users WHERE id = ?', [$id])->fetch()) fail('not_found', 404);
+        if ($taken && (int)$taken['id'] !== $id) fail('username_taken');
+        if ($id === $me['id'] && ($role !== 'admin' || !$active)) fail('cannot_change_self');
+        if ($pw !== '' && strlen($pw) < 6) fail('short_password');
+        q('UPDATE ws_users SET username = ?, role = ?, active = ? WHERE id = ?', [$un, $role, $active, $id]);
+        if ($pw !== '') { q('UPDATE ws_users SET pass_hash = ? WHERE id = ?', [password_hash($pw, PASSWORD_DEFAULT), $id]); q('DELETE FROM ws_tokens WHERE user_id = ?', [$id]); }
+        if (!$active) q('DELETE FROM ws_tokens WHERE user_id = ?', [$id]);
+    } else {
+        if ($taken) fail('username_taken');
+        if (strlen($pw) < 6) fail('short_password');
+        q('INSERT INTO ws_users (username, pass_hash, role, active, created_at) VALUES (?,?,?,?,?)', [$un, password_hash($pw, PASSWORD_DEFAULT), $role, $active, now()]);
+        $id = (int)db()->lastInsertId();
+    }
+    out(['ok' => true, 'id' => $id]);
+
+case 'user_delete':
+    $post(); $me = ws_admin();
+    $id = (int)($in['id'] ?? 0);
+    if ($id === $me['id']) fail('cannot_change_self');
+    q('DELETE FROM ws_tokens WHERE user_id = ?', [$id]); q('DELETE FROM ws_users WHERE id = ?', [$id]);
+    out(['ok' => true]);
 
 case 'login':
     $post();
     rate_limit('ws_login', 10, 900);
     $u = q('SELECT * FROM ws_users WHERE username = ? AND active = 1', [clean($in['username'] ?? '', 60)])->fetch();
     if (!$u || !password_verify((string)($in['password'] ?? ''), $u['pass_hash'])) fail('bad_login', 401);
-    out(['username' => $u['username'], 'token' => ws_issue((int)$u['id'], clean((string)($in['app'] ?? 'app'), 40))]);
+    out(['username' => $u['username'], 'role' => $u['role'] === 'admin' ? 'admin' : 'staff', 'token' => ws_issue((int)$u['id'], clean((string)($in['app'] ?? 'app'), 40))]);
 
 case 'logout':
     $post();
@@ -287,10 +326,10 @@ case 'logout':
     out(['ok' => true]);
 
 case 'me':
-    $u = ws_user(); out(['username' => $u['username']]);
+    $u = ws_user(); out(['username' => $u['username'], 'role' => $u['role']]);
 
 case 'dashboard':   // the home screen: what customers owe, this month, profit, stock, latest invoices
-    ws_user();
+    $me = ws_user();
     $month = date('Y-m'); $first = "$month-01"; $last = date('Y-m-t');
     $bal = ws_balances();
     $inv = q("SELECT COUNT(*) n, COALESCE(SUM(total),0) s, COALESCE(SUM(profit),0) p FROM ws_invoices WHERE status <> 'void' AND issue_date BETWEEN ? AND ?", [$first, $last])->fetch();
@@ -316,7 +355,7 @@ case 'dashboard':   // the home screen: what customers owe, this month, profit, 
     $low = [];
     foreach (q('SELECT * FROM ws_products WHERE active = 1 ORDER BY sort, id')->fetchAll() as $p) { $row = ws_product_row($p, $stock); if ($row['low']) $low[] = $row; }
     $pending = ws_pending_payments();
-    out(['receivable' => money(array_sum(array_filter($bal, fn($b) => $b > 0))), 'month_invoiced' => money($inv['s']), 'month_count' => (int)$inv['n'],
+    out(['me' => $me, 'receivable' => money(array_sum(array_filter($bal, fn($b) => $b > 0))), 'month_invoiced' => money($inv['s']), 'month_count' => (int)$inv['n'],
          'month_profit' => money($inv['p']), 'month_collected' => money($col['s']), 'overdue' => $overdue, 'pending' => array_slice($pending, 0, 8),
          'low_stock' => $low, 'months' => array_values($months),
          'recent' => array_map(fn($r) => ws_invoice_row($r, $paid), $recent), 'next_number' => ws_invoice_no((int)ws_setting('next_no', '1'))]);
@@ -585,7 +624,7 @@ case 'adjust_delete':
 /* old system: one-time import */
 
 case 'import':   // the old wholesale system's data (its export shape): products, customers, purchases, invoices — only into an empty system
-    $post(); ws_user();
+    $post(); ws_admin();
     if (q('SELECT 1 FROM ws_invoices LIMIT 1')->fetch() || q('SELECT 1 FROM ws_purchases LIMIT 1')->fetch()) fail('not_empty');
     @set_time_limit(300);
     $num = fn($v) => (int)preg_replace('/\D/', '', (string)$v);
@@ -664,7 +703,7 @@ case 'settings':
     ws_user(); out(ws_settings_all());
 
 case 'settings_save':
-    $post(); ws_user();
+    $post(); ws_admin();
     foreach (WS_SETTING_KEYS as $k) {
         if (!array_key_exists($k, $in)) continue;
         $v = clean((string)$in[$k], $k === 'footer' ? 200 : 120);

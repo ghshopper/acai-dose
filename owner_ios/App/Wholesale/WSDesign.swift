@@ -49,7 +49,6 @@ extension View {
     /// Lists and forms in the wholesale look.
     func wsListStyle() -> some View {
         self.scrollContentBackground(.hidden).background(Color.wsBG.ignoresSafeArea()).tint(.wsPri)
-            .foregroundStyle(Color.wsText)
     }
     /// Rows of a section on wholesale cards.
     func wsRows() -> some View { self.listRowBackground(Color.wsCard).listRowSeparatorTint(Color.wsLine) }
@@ -277,5 +276,33 @@ struct WSFormSheet<Content: View>: View {
             }
         }
         .presentationDragIndicator(.visible)
+    }
+}
+
+/// A custom sheet inside a navigation bar (Cancel + title), so it sits at the top and the number pad gets "Done".
+struct WSSheetScaffold<Content: View>: View {
+    let title: String
+    var sub = ""
+    let onCancel: () -> Void
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        NavigationStack {
+            content()
+                .background(Color.wsBG.ignoresSafeArea())
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(Color.wsBG, for: .navigationBar)
+                .toolbarBackground(.visible, for: .navigationBar)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("إلغاء", action: onCancel) }
+                    ToolbarItem(placement: .principal) {
+                        VStack(spacing: 1) {
+                            Text(title).font(.headline).foregroundStyle(Color.wsText)
+                            if !sub.isEmpty { Text(sub).font(.caption).foregroundStyle(Color.wsSub).monospacedDigit().environment(\.layoutDirection, .leftToRight) }
+                        }
+                    }
+                }
+                .wsKeyboardDone()
+        }
+        .tint(.wsPri)
     }
 }

@@ -62,8 +62,7 @@ struct WSInvoiceEditor: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            WSSheetHeader(title: existing == nil ? "فاتورة جديدة" : "عدّل الفاتورة", sub: existing?["number"].string ?? "", onCancel: { dismiss() })
+        WSSheetScaffold(title: existing == nil ? "فاتورة جديدة" : "عدّل الفاتورة", sub: existing?["number"].string ?? "", onCancel: { dismiss() }) { VStack(spacing: 0) {
             ScrollView {
                 VStack(spacing: 14) {
                     customerCard
@@ -110,12 +109,11 @@ struct WSInvoiceEditor: View {
                         .frame(maxWidth: 150)
                 }
             }
-        }
+        } }
         .background(Color.wsBG.ignoresSafeArea())
         .foregroundStyle(Color.wsText)
         .tint(.wsPri)
         .presentationDragIndicator(.visible)
-        .wsKeyboardDone()
         .task { await prepare() }
         .sheet(isPresented: $pickingCustomer) {
             WSCustomerPicker(customers: customers, selected: customerId) { id in
@@ -462,8 +460,7 @@ struct WSAddItemSheet: View {
     private var pickedTotal: Double { picked.reduce(0.0) { s, kv in s + kv.value * (products.first { $0["id"].int == kv.key }?["price"].double ?? 0) } }
 
     var body: some View {
-        VStack(spacing: 0) {
-            WSSheetHeader(title: "أضف صنف", onCancel: { dismiss() })
+        WSSheetScaffold(title: "أضف صنف", onCancel: { dismiss() }) { VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Color.wsSub)
                 TextField("ابحث بالاسم أو الكود", text: $q)
@@ -490,7 +487,7 @@ struct WSAddItemSheet: View {
                     onAdd(out); dismiss()
                 }
             }
-        }
+        } }
         .background(Color.wsBG.ignoresSafeArea())
         .foregroundStyle(Color.wsText)
         .presentationDetents([.large, .medium])
@@ -558,8 +555,7 @@ struct WSCustomerPicker: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            WSSheetHeader(title: "الزبون", onCancel: { dismiss() })
+        WSSheetScaffold(title: "الزبون", onCancel: { dismiss() }) { VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Color.wsSub)
                 TextField("الاسم أو الرقم", text: $q)
@@ -597,7 +593,7 @@ struct WSCustomerPicker: View {
                 }
                 .padding(.horizontal, 16).padding(.bottom, 20)
             }
-        }
+        } }
         .background(Color.wsBG.ignoresSafeArea())
         .foregroundStyle(Color.wsText)
         .presentationDragIndicator(.visible)

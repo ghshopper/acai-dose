@@ -21,7 +21,7 @@ struct WSInvoicesView: View {
         List {
             Section {
                 WSSegment(options: [(false, "الكل"), (true, "غير مدفوعة")], selection: $openOnly)
-                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets())
                 if openOnly && !list.isEmpty {
                     HStack {
                         Text("الباقي على الزباين").font(.subheadline).foregroundStyle(Color.wsHeroText.opacity(0.8))
@@ -29,11 +29,11 @@ struct WSInvoicesView: View {
                         Text("\(money(list.reduce(0.0) { $0 + $1["due"].double })) ر.ع").font(.headline).monospacedDigit().foregroundStyle(Color.wsHeroText)
                     }
                     .padding(16).background(Color.wsHero, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 0, trailing: 0))
+                    .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 0, trailing: 0))
                 }
             }
             Section {
-                if loaded && list.isEmpty { EmptyNote(text: openOnly ? "كل الفواتير مدفوعة" : "ما فيه فواتير", icon: "doc.text").listRowBackground(Color.clear) }
+                if loaded && list.isEmpty { EmptyNote(text: openOnly ? "كل الفواتير مدفوعة" : "ما فيه فواتير", icon: "doc.text").listRowBackground(Color.clear).listRowSeparator(.hidden) }
                 ForEach(list, id: \.self) { inv in
                     Button { openInvoice = WSInvoiceRef(id: inv["id"].int) } label: { WSInvoiceRow(inv: inv) }.buttonStyle(.plain)
                 }
@@ -86,10 +86,10 @@ struct WSInvoiceDetail: View {
         let state = inv["state"].string
         List {
             if inv.isNull {
-                Section { HStack { Spacer(); ProgressView(); Spacer() } }.listRowBackground(Color.clear)
+                Section { HStack { Spacer(); ProgressView(); Spacer() } }.listRowBackground(Color.clear).listRowSeparator(.hidden)
             } else {
                 Section {
-                    hero(state).listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                    hero(state).listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets())
                     HStack(spacing: 8) {
                         quick(making ? "hourglass" : "doc.richtext", "PDF") { Task { await sharePDF() } }
                         let phone = inv["customer_info"]["phone"].string
@@ -99,7 +99,7 @@ struct WSInvoiceDetail: View {
                         if state == "partial" || state == "unpaid" { quick("banknote.fill", "دفعة") { paying = true } }
                         if state != "void" { quick("pencil", "تعديل") { editing = true } }
                     }
-                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 0, trailing: 0))
+                    .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 0, trailing: 0))
                 }
 
                 if state != "void" {
@@ -314,8 +314,7 @@ struct WSPaymentSheet: View {
     @State private var err = ""
 
     var body: some View {
-        VStack(spacing: 0) {
-            WSSheetHeader(title: invoiceId == nil ? "دفعة على الحساب" : "سجّل دفعة", onCancel: { dismiss() })
+        WSSheetScaffold(title: invoiceId == nil ? "دفعة على الحساب" : "سجّل دفعة", onCancel: { dismiss() }) { VStack(spacing: 0) {
             ScrollView {
                 VStack(spacing: 14) {
                     VStack(spacing: 6) {
@@ -355,13 +354,12 @@ struct WSPaymentSheet: View {
             }
             .scrollDismissesKeyboard(.interactively)
             WSBottomBar { WSMainButton(title: "سجّل الدفعة", busy: busy, enabled: (wsNumber(amount) ?? 0) > 0) { Task { await save() } } }
-        }
+        } }
         .background(Color.wsBG.ignoresSafeArea())
         .foregroundStyle(Color.wsText)
         .tint(.wsPri)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-        .wsKeyboardDone()
     }
 
     private func save() async {

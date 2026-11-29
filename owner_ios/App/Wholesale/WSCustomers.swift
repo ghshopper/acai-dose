@@ -36,13 +36,13 @@ struct WSCustomersView: View {
                         .foregroundStyle(Color.wsHeroText)
                     }
                     .padding(16).background(Color.wsHero, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 10, trailing: 0))
+                    .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 10, trailing: 0))
                 }
                 WSSegment(options: [(false, "الكل"), (true, "عليهم فلوس")], selection: $owingOnly)
-                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets())
             }
             Section {
-                if loaded && list.isEmpty { EmptyNote(text: "ما فيه زباين", icon: "person.2").listRowBackground(Color.clear) }
+                if loaded && list.isEmpty { EmptyNote(text: "ما فيه زباين", icon: "person.2").listRowBackground(Color.clear).listRowSeparator(.hidden) }
                 ForEach(list, id: \.self) { c in
                     NavigationLink { WSCustomerDetail(customerId: c["id"].int) } label: { row(c) }
                 }
@@ -133,7 +133,7 @@ struct WSCustomerDetail: View {
                     .foregroundStyle(Color.wsHeroText)
                     .padding(18).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color.wsHero, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets())
                     HStack(spacing: 8) {
                         action("doc.badge.plus", "فاتورة") { newInvoice = true }
                         action("banknote", "دفعة") { paying = true }
@@ -144,7 +144,7 @@ struct WSCustomerDetail: View {
                         }
                         action("pencil", "تعديل") { editing = true }
                     }
-                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 0, trailing: 0))
+                    .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 0, trailing: 0))
                 }
 
                 Section {

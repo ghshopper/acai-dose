@@ -15,7 +15,7 @@ struct WSInventoryView: View {
         List {
             Section {
                 WSSegment(options: [(0, "المخزون"), (1, "الشحنات"), (2, "التعديلات")], selection: $tab)
-                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets())
             }
             if tab == 0 { stockSection.wsRows() }
             if tab == 1 { purchasesSection.wsRows() }
@@ -74,7 +74,7 @@ struct WSInventoryView: View {
 
     private var purchasesSection: some View {
         Section {
-            if purchases.isEmpty { EmptyNote(text: "ما فيه شحنات", icon: "shippingbox").listRowBackground(Color.clear) }
+            if purchases.isEmpty { EmptyNote(text: "ما فيه شحنات", icon: "shippingbox").listRowBackground(Color.clear).listRowSeparator(.hidden) }
             ForEach(purchases, id: \.self) { b in
                 Button { editPurchase = b } label: {
                     VStack(alignment: .leading, spacing: 4) {
@@ -111,7 +111,7 @@ struct WSInventoryView: View {
 
     private var adjustmentsSection: some View {
         Section {
-            if adjustments.isEmpty { EmptyNote(text: "ما فيه تعديلات", icon: "plusminus").listRowBackground(Color.clear) }
+            if adjustments.isEmpty { EmptyNote(text: "ما فيه تعديلات", icon: "plusminus").listRowBackground(Color.clear).listRowSeparator(.hidden) }
             ForEach(adjustments, id: \.self) { a in
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -181,8 +181,7 @@ struct WSPurchaseEditor: View {
     private let steps = [("pending", "مطلوبة"), ("transit", "في الطريق"), ("received", "وصلت")]
 
     var body: some View {
-        VStack(spacing: 0) {
-            WSSheetHeader(title: existing == nil ? "شحنة جديدة" : "عدّل الشحنة", sub: existing?["number"].string ?? "", onCancel: { dismiss() })
+        WSSheetScaffold(title: existing == nil ? "شحنة جديدة" : "عدّل الشحنة", sub: existing?["number"].string ?? "", onCancel: { dismiss() }) { VStack(spacing: 0) {
             ScrollView {
                 VStack(spacing: 14) {
                     WSCaption("الصنف")
@@ -265,12 +264,11 @@ struct WSPurchaseEditor: View {
                 WSMainButton(title: q > 0 ? "احفظ الشحنة · \(shortNumber(q)) \(product?["unit"].string ?? "حبة")" : "احفظ الشحنة",
                              busy: busy, enabled: productId > 0 && q > 0) { Task { await save() } }
             }
-        }
+        } }
         .background(Color.wsBG.ignoresSafeArea())
         .foregroundStyle(Color.wsText)
         .tint(.wsPri)
         .presentationDragIndicator(.visible)
-        .wsKeyboardDone()
         .onAppear {
             guard let e = existing else {
                 if productId == 0, let first = products.first(where: { $0["active"].bool }) { productId = first["id"].int }
@@ -551,7 +549,7 @@ struct WSSettingsView: View {
                 if isAdmin {
                     Section {
                         WSMainButton(title: "احفظ", busy: busy) { Task { await save() } }
-                            .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets())
                     } footer: { Text("رقم الفاتورة الجاية لازم يكون أكبر من آخر رقم مستخدم.") }
                 } else {
                     Section { Text("صاحب المحل بس يقدر يغير الإعدادات.").foregroundStyle(Color.wsSub) }.wsRows()

@@ -62,7 +62,7 @@ struct WSLoginView: View {
                         .font(.subheadline).foregroundStyle(Color.wsSub).multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 8)
-                .listRowBackground(Color.clear)
+                .listRowBackground(Color.clear).listRowSeparator(.hidden)
             }
             Section {
                 TextField("اسم المستخدم", text: $user)
@@ -79,7 +79,7 @@ struct WSLoginView: View {
             }
             Section {
                 WSMainButton(title: "دخول", busy: busy, enabled: !user.trimmingCharacters(in: .whitespaces).isEmpty && !pass.isEmpty) { Task { await go() } }
-                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets())
             }
             if standalone, let onExit {
                 Section {
@@ -130,9 +130,9 @@ struct WSHome: View {
     var body: some View {
         List {
             Section {
-                hero.listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                hero.listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets())
                 WSMainButton(title: "＋  فاتورة جديدة") { newInvoice = true }
-                    .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0)).listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0)).listRowBackground(Color.clear).listRowSeparator(.hidden)
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                     tile(.invoices, "doc.text.fill", "الفواتير", "\(d["month_count"].int) هالشهر")
                     tile(.customers, "person.2.fill", "الزباين", d["pending"].array.isEmpty ? "الرصيد والكشف" : "\(d["pending"].array.count) عليهم")
@@ -141,7 +141,7 @@ struct WSHome: View {
                     tile(.settings, "gearshape.fill", "الإعدادات", "الشركة والبنك")
                     if isAdmin { tile(.users, "person.badge.key.fill", "حسابات الموظفين", "دخول الجملة") }
                 }
-                .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0)).listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0)).listRowBackground(Color.clear).listRowSeparator(.hidden)
             }
 
             if !d["low_stock"].array.isEmpty {
@@ -184,7 +184,7 @@ struct WSHome: View {
 
             Section {
                 if loaded && d["recent"].array.isEmpty {
-                    EmptyNote(text: "ما فيه فواتير للحين", icon: "doc.text").listRowBackground(Color.clear)
+                    EmptyNote(text: "ما فيه فواتير للحين", icon: "doc.text").listRowBackground(Color.clear).listRowSeparator(.hidden)
                 }
                 ForEach(d["recent"].array, id: \.self) { inv in
                     Button { openInvoice = WSInvoiceRef(id: inv["id"].int) } label: { WSInvoiceRow(inv: inv) }.buttonStyle(.plain)

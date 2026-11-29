@@ -214,6 +214,51 @@ a{color:inherit}
 /* installed app (PWA): room for the clock and the home bar */
 html.pwa .top{padding-top:env(safe-area-inset-top)}
 html.pwa .login-wrap{padding-top:calc(24px + env(safe-area-inset-top))}
+/* ===== phone-first pages (same look as the iPhone app) ===== */
+.pgw{max-width:680px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.pgw > *{min-width:0}
+.ph{display:flex;align-items:center;gap:8px;margin:2px 0 -2px}
+.ph h1{margin:0;font-size:24px;flex:1;min-width:0}
+.ib{width:42px;height:42px;border-radius:50%;border:0;background:var(--priS);color:var(--pri);display:inline-flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;cursor:pointer;text-decoration:none;flex:none}
+.ib.acc{background:var(--acc);color:var(--onAcc)}
+.lst{background:var(--card);border-radius:22px;padding:4px 16px}
+.lst > .cap2{font-size:13px;color:var(--sub);padding:12px 0 2px}
+.lr{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none;cursor:pointer;min-width:0}
+.lr:last-child{border-bottom:0}
+.lr .tx{flex:1;min-width:0}
+.lr .t1{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lr .t2{font-size:12.5px;color:var(--sub);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lr .vv{text-align:end;flex:none}
+.lr .v1{font-weight:700;font-size:15px}
+.lr .v2{font-size:12px;color:var(--sub);margin-top:2px}
+.ic svg{width:20px;height:20px}.lr .v2,.lr .t2{unicode-bidi:plaintext}
+.ic{width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex:none;font-weight:700;font-size:15px}
+.secT{font-size:13px;color:var(--sub);margin:4px 6px -6px;display:flex;gap:8px}
+.secT .sp{flex:1}
+.hro{background:var(--hero);color:#FAF3E0;border-radius:26px;padding:18px;position:relative;overflow:hidden;display:grid;gap:12px}
+.hro::before{content:'';position:absolute;width:190px;height:190px;border-radius:50%;background:var(--hero2);left:-60px;top:-80px}
+.hro > *{position:relative}
+.hro .lb{font-size:14px;opacity:.82;font-weight:600;display:flex;align-items:center;gap:8px}
+.hro .am{font:700 38px 'Jost',sans-serif;line-height:1.1}
+.hro .am small{font-size:15px;opacity:.8;font-family:'Alexandria',sans-serif;font-weight:500}
+.hst{display:flex;gap:8px}
+.hst > div{flex:1;min-width:0;background:rgba(250,243,224,.1);border-radius:15px;padding:10px 11px}
+.hst span{display:block;font-size:11px;opacity:.75;font-weight:600}
+.hst b{display:block;font:700 15px 'Jost',sans-serif;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qa{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px}
+.qa > *{background:var(--card);border:0;border-radius:18px;padding:12px 4px;display:grid;justify-items:center;gap:5px;color:var(--pri);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;text-decoration:none}
+.qa svg{width:22px;height:22px}
+.tl2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tl2 a{background:var(--card);border-radius:20px;padding:14px;display:grid;gap:10px;text-decoration:none;color:var(--tx)}
+.tl2 .ic{background:var(--priS);color:var(--pri)}
+.tl2 b{font-size:14.5px}.tl2 small{font-size:12px;color:var(--sub);display:block;margin-top:2px}
+.bigbtn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:54px;border-radius:17px;background:var(--acc);color:var(--onAcc);font-weight:700;font-size:17px;text-decoration:none;border:0;font-family:inherit;cursor:pointer;width:100%}
+.stp{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.minibar{height:5px;border-radius:5px;background:var(--field);overflow:hidden;margin-top:6px}.minibar i{display:block;height:100%;border-radius:5px}
+.dbtn{border:0;background:var(--field);color:var(--sub);border-radius:999px;padding:5px 11px;font:inherit;font-size:12px;cursor:pointer}
+#fab{display:none !important}
+@media(max-width:700px){.top .in{padding:8px 14px}.brand .dot{width:26px;height:26px}main{padding-top:12px}}
+
 /* building blocks */
 .cap{font-size:13px;color:var(--sub);margin:4px 4px 8px}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
@@ -435,109 +480,10 @@ async function route() {
 }
 
 /* ---------- home ---------- */
-async function pHome() {
-  const d = await api('dashboard');
-  const months = d.months || [];
-  const max = Math.max(1, ...months.map(m => Math.max(m.invoiced, m.collected)));
-  const mName = k => new Date(k + '-01T00:00:00').toLocaleDateString('ar-OM', {month: 'short'});
-  view().innerHTML = `
-  <div class="grid g4">
-    <div class="hero kpi" style="grid-column:span 2"><div class="l">مستحق على الزباين</div><div class="v num">${omr(d.receivable)} <span style="font-size:18px">ر.ع</span></div>
-      <div class="s">${d.overdue ? `<span class="pill" style="background:var(--acc);color:var(--onAcc)">${d.overdue} فاتورة متأخرة</span>` : 'ما فيه فواتير متأخرة'}</div></div>
-    <div class="card kpi"><div class="l">فواتير الشهر</div><div class="v num">${omr(d.month_invoiced)}</div><div class="s">${d.month_count} فاتورة</div></div>
-    <div class="card kpi"><div class="l">ربح الشهر</div><div class="v num good">${omr(d.month_profit)}</div><div class="s">تحصيل الشهر <span class="num">${omr(d.month_collected)}</span></div></div>
-  </div>
-  <div class="grid g2" style="margin-top:14px">
-    <div class="card"><div class="row"><b>آخر ١٢ شهر</b><span class="sp"></span><div class="legend"><span><b style="background:var(--p)"></b>فواتير</span><span><b style="background:var(--o)"></b>تحصيل</span></div></div>
-      <div class="bars">${months.map(m => `<div class="b" title="${esc(m.month)}: فواتير ${omr(m.invoiced)} · تحصيل ${omr(m.collected)} · ربح ${omr(m.profit)}"><div class="pair"><i style="height:${m.invoiced / max * 100}%;background:var(--p)"></i><i style="height:${m.collected / max * 100}%;background:var(--o)"></i></div><span>${esc(mName(m.month))}</span></div>`).join('')}</div></div>
-    <div class="card"><div class="row"><b>فلوس ما انقبضت</b><span class="sp"></span><span class="muted" style="font-size:12px">الأقدم أول</span></div>
-      ${(d.pending || []).length ? `<table class="t plain" style="box-shadow:none;margin-top:8px"><tbody>${d.pending.map(c => `<tr class="click" data-href="#customer/${c.customer_id}"><td><b>${esc(c.name)}</b><div class="muted" style="font-size:12px">${c.count} فاتورة · قبل ${c.days} يوم</div></td><td class="e num"><b>${omr(c.due)}</b></td></tr>`).join('')}</tbody></table>` : '<div class="empty">كل الزباين مسددين</div>'}</div>
-  </div>
-  ${(d.low_stock || []).length ? `<h2>قرّب يخلص</h2><div class="grid g3">${d.low_stock.map(p => `<div class="card row"><span class="warn">⚠</span><b style="flex:1">${esc(p.name)}</b><span class="num ${p.stock <= 0 ? 'bad' : 'warn'}"><b>${qty(p.stock)}</b> ${esc(p.unit)}</span></div>`).join('')}</div>` : ''}
-  <a class="card row" href="#report" style="margin-top:14px;padding:14px 18px;text-decoration:none;flex-wrap:nowrap"><span class="av" style="width:38px;height:38px;font-size:16px;background:var(--priS);color:var(--pri)">▤</span><div style="flex:1"><b>التقرير الشهري</b><div class="hint">أكثر زبون يشتري، أكثر صنف يربح، وتنزيل إكسل</div></div><span class="muted">‹</span></a>
-  <h2 class="row">آخر الفواتير <span class="sp"></span><span class="muted" style="font-size:13px">الجاية: <span class="num">${esc(d.next_number)}</span></span></h2>
-  ${invoiceTable(d.recent || [])}`;
-  bindRows();
-}
 
-function invoiceTable(list) {
-  if (!list.length) return '<div class="card empty">ما فيه فواتير</div>';
-  return `<table class="t"><thead><tr><th>الرقم</th><th>الزبون</th><th class="hide-m">التاريخ</th><th>الحالة</th><th class="hide-m">التوصيل</th><th class="e">الإجمالي</th><th class="e hide-m">الباقي</th></tr></thead><tbody>
-  ${list.map(i => `<tr class="click g" data-href="#invoice/${i.id}"><td class="num m1"><b>${esc(i.number)}</b></td><td class="m2">${esc(i.customer)}</td><td class="hide-m">${day(i.issue_date)}</td><td class="m3">${pill(i.state)}</td>
-  <td class="hide-m"><span class="pill ${i.delivery_status === 'delivered' ? 'p-paid' : 'p-grey'}">${esc(DELIV[i.delivery_status] || '')}</span></td>
-  <td class="e num m4" style="${i.state === 'void' ? 'text-decoration:line-through' : ''}">${omr(i.total)}</td><td class="e num hide-m ${i.due > 0 ? 'warn' : 'muted'}">${i.due > 0 ? omr(i.due) : '—'}</td></tr>`).join('')}</tbody></table>`;
-}
-function bindRows() { document.querySelectorAll('tr[data-href]').forEach(tr => tr.onclick = () => location.hash = tr.dataset.href); }
 
 /* ---------- invoices ---------- */
-let invFilter = 'all';
-async function pInvoices() {
-  const r = await api('invoices', invFilter === 'open' ? {state: 'open'} : {});
-  let list = r.invoices;
-  view().innerHTML = `<h1 class="pg">الفواتير <span class="sp"></span>
-    <div class="seg"><button data-f="all" class="${invFilter === 'all' ? 'on' : ''}">الكل</button><button data-f="open" class="${invFilter === 'open' ? 'on' : ''}">غير مدفوعة</button></div>
-    <input class="s search" id="q" placeholder="رقم الفاتورة أو الزبون"><a class="btn small" href="#new">+ فاتورة جديدة</a></h1>
-    <div id="list"></div><p class="muted" id="sum" style="font-size:13px"></p>`;
-  const paint = () => {
-    const s = $('#q').value.trim().toLowerCase();
-    const l = s ? list.filter(i => i.number.toLowerCase().includes(s) || i.customer.toLowerCase().includes(s)) : list;
-    $('#list').innerHTML = invoiceTable(l); bindRows();
-    const due = l.reduce((a, i) => a + (i.due || 0), 0);
-    $('#sum').textContent = `${l.length} فاتورة · الإجمالي ${omr(l.reduce((a, i) => a + (i.state === 'void' ? 0 : i.total), 0))} · الباقي ${omr(due)} ر.ع`;
-  };
-  $('#q').oninput = paint;
-  document.querySelectorAll('.seg button').forEach(b => b.onclick = () => { invFilter = b.dataset.f; pInvoices(); });
-  paint();
-}
 
-async function pInvoice(id) {
-  const i = await api('invoice', {id});
-  const link = location.origin + location.pathname.replace(/[^/]*$/, '') + `api/wholesale.php?a=view&t=${i.token}`;
-  const fee = i.charge_delivery && i.delivery_fee > 0;
-  view().innerHTML = `<h1 class="pg"><span class="num">${esc(i.number)}</span> ${pill(i.state)}<span class="sp"></span>
-    <a class="btn small" href="${esc(link)}" target="_blank" rel="noopener">طباعة / PDF</a>
-    ${i.customer_info.phone ? `<a class="btn small ghost" target="_blank" rel="noopener" href="https://wa.me/${esc(i.customer_info.phone.replace(/\D/g, ''))}?text=${encodeURIComponent(`فاتورة ${i.number} · ${omr(i.total)} ر.ع\n${link}`)}">واتساب</a>` : ''}
-    <button class="btn small ghost" id="copy">انسخ الرابط</button></h1>
-  <div class="grid g3">
-    <div class="card"><div class="muted" style="font-size:13px">الزبون</div><a href="#customer/${i.customer_id}" style="font-size:20px;font-weight:700;color:var(--p)">${esc(i.customer)}</a>
-      <div class="muted" style="font-size:13px;margin-top:6px">${esc([i.customer_info.phone, i.customer_info.address].filter(Boolean).join(' · '))}</div></div>
-    <div class="card"><div class="row"><div><div class="muted" style="font-size:13px">التاريخ</div><b>${day(i.issue_date)}</b></div><span class="sp"></span><div><div class="muted" style="font-size:13px">الاستحقاق</div><b>${i.due_date ? day(i.due_date) : 'عند الاستلام'}</b></div></div>
-      <div class="row" style="margin-top:10px"><span class="muted" style="font-size:13px">التوصيل</span><span class="sp"></span>
-      <select class="s" id="deliv" style="width:auto" ${i.state === 'void' ? 'disabled' : ''}>${Object.entries(DELIV).map(([k, v]) => `<option value="${k}" ${i.delivery_status === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div></div>
-    <div class="card"><div class="muted" style="font-size:13px">لك بس (ما يطلع في الفاتورة)</div>
-      <div class="row" style="margin-top:6px"><span>التكلفة</span><span class="sp"></span><span class="num">${omr(i.cost)}</span></div>
-      <div class="row"><b>الربح</b><span class="sp"></span><b class="num ${i.profit >= 0 ? 'good' : 'bad'}">${omr(i.profit)}</b></div></div>
-  </div>
-  <h2>الأصناف</h2>
-  <table class="t"><thead><tr><th>الصنف</th><th>الكمية</th><th class="e">السعر</th><th class="e">المجموع</th><th class="e hide-m">التكلفة</th></tr></thead><tbody>
-  ${i.items.map(x => `<tr><td><b>${esc(x.name)}</b>${x.code ? `<div class="muted num" style="font-size:12px">${esc(x.code)}</div>` : ''}</td><td><span class="num">${qty(x.qty)}</span> ${esc(x.unit)}</td><td class="e num">${omr(x.price)}</td><td class="e num"><b>${omr(x.line_total)}</b></td><td class="e num muted hide-m">${omr(x.unit_cost)}</td></tr>`).join('')}
-  </tbody></table>
-  <div class="grid g2" style="margin-top:14px">
-    <div>${i.notes ? `<div class="card"><div class="muted" style="font-size:13px">ملاحظات</div><div style="white-space:pre-line;margin-top:4px">${esc(i.notes)}</div></div>` : ''}</div>
-    <div class="card tot">
-      ${i.discount > 0 || fee ? `<div class="r"><span>المجموع</span><span class="num">${omr(i.subtotal)}</span></div>` : ''}
-      ${i.discount > 0 ? `<div class="r"><span>الخصم</span><span class="num">− ${omr(i.discount)}</span></div>` : ''}
-      ${fee ? `<div class="r"><span>التوصيل</span><span class="num">${omr(i.delivery_fee)}</span></div>` : ''}
-      <div class="r big"><span>الإجمالي</span><span class="num">${omr(i.total)} ر.ع</span></div>
-      ${i.state === 'partial' || i.state === 'unpaid' ? `<div class="r"><span>المدفوع</span><span class="num">${omr(i.paid)}</span></div><div class="r warn"><span>الباقي</span><span class="num">${omr(i.due)} ر.ع</span></div>` : ''}
-    </div>
-  </div>
-  <h2 class="row">الدفعات <span class="sp"></span>${i.state === 'partial' || i.state === 'unpaid' ? `<button class="btn small orange" id="pay">+ سجّل دفعة</button>` : ''}</h2>
-  ${i.payments.length ? `<table class="t"><tbody>${i.payments.map(p => `<tr><td>${esc(METHOD[p.method] || p.method)} · ${day(p.pay_date)}${p.note ? ` <span class="muted">· ${esc(p.note)}</span>` : ''}</td><td class="e num good"><b>${omr(p.amount)}</b></td><td class="e" style="width:60px"><button class="btn xs ghost" data-delpay="${p.id}">حذف</button></td></tr>`).join('')}</tbody></table>` : '<div class="card empty">ما فيه دفعات</div>'}
-  ${i.state !== 'void' ? `<div class="actions" style="margin-top:22px"><a class="btn small ghost" href="#edit/${i.id}">عدّل الفاتورة</a><button class="btn small red" id="void">ألغِ الفاتورة</button></div>
-  <p class="muted" style="font-size:12.5px">الفاتورة الملغية تبقى برقمها ومكتوب عليها VOID، وما تنحسب على الزبون.</p>` : ''}`;
-  $('#copy').onclick = async () => { try { await navigator.clipboard.writeText(link); toast('انسخ الرابط'); } catch (_) { prompt('الرابط', link); } };
-  $('#deliv').onchange = async e => { try { await api('delivery_set', {}, {id, delivery_status: e.target.value}); toast('انحفظ'); } catch (err) { toast(errText(err), false); } };
-  if ($('#pay')) $('#pay').onclick = () => paymentForm(i.customer_id, id, i.due, () => pInvoice(id));
-  document.querySelectorAll('[data-delpay]').forEach(b => b.onclick = async () => {
-    if (!confirm('تحذف الدفعة؟')) return;
-    try { await api('payment_delete', {}, {id: +b.dataset.delpay}); toast('انحذفت الدفعة'); pInvoice(id); } catch (err) { toast(errText(err), false); }
-  });
-  if ($('#void')) $('#void').onclick = async () => {
-    if (!confirm(`تلغي الفاتورة ${i.number}؟`)) return;
-    try { await api('invoice_void', {}, {id}); toast('انلغت الفاتورة'); pInvoice(id); } catch (err) { toast(errText(err), false); }
-  };
-}
 
 /* ---------- invoice editor ---------- */
 const SHARE_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13"/><path d="M7 8l5-5 5 5"/><path d="M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>';
@@ -798,62 +744,7 @@ function addItemSheet(products, onAdd, onManual) {
 }
 
 /* ---------- customers ---------- */
-async function pCustomers() {
-  const r = await api('customers'); const all = r.customers;
-  let owing = false;
-  view().innerHTML = `<h1 class="pg">الزباين <span class="sp"></span><div class="seg"><button data-o="0" class="on">الكل</button><button data-o="1">عليهم فلوس</button></div>
-    <input class="s search" id="q" placeholder="الاسم أو الرقم"><button class="btn small" id="add">+ زبون</button></h1><div id="list"></div><p class="muted" id="sum" style="font-size:13px"></p>`;
-  const paint = () => {
-    const s = $('#q').value.trim().toLowerCase();
-    const l = all.filter(c => (!owing || c.balance > 0.0005) && (!s || c.name.toLowerCase().includes(s) || (c.phone || '').includes(s)));
-    $('#list').innerHTML = l.length ? `<table class="t"><thead><tr><th>الزبون</th><th class="hide-m">الجوال</th><th class="hide-m">العنوان</th><th class="e">الرصيد</th></tr></thead><tbody>
-      ${l.map(c => `<tr class="click g" data-href="#customer/${c.id}"><td class="m1"><b>${esc(c.name)}</b> ${c.active ? '' : '<span class="pill p-grey">موقف</span>'}</td><td class="m2 num" style="direction:ltr;text-align:right">${esc(c.phone) || '&nbsp;'}</td><td class="hide-m muted">${esc(c.address)}</td>
-      <td class="e num m4 ${c.balance > 0.0005 ? 'warn' : c.balance < -0.0005 ? 'good' : 'muted'}"><b>${omr(c.balance)}</b></td></tr>`).join('')}</tbody></table>` : '<div class="card empty">ما فيه زباين</div>';
-    bindRows();
-    $('#sum').textContent = `${l.length} زبون · المجموع عليهم ${omr(l.reduce((a, c) => a + Math.max(0, c.balance), 0))} ر.ع`;
-  };
-  $('#q').oninput = paint;
-  document.querySelectorAll('.seg button').forEach(b => b.onclick = () => { owing = b.dataset.o === '1'; document.querySelectorAll('.seg button').forEach(x => x.classList.toggle('on', x === b)); paint(); });
-  $('#add').onclick = () => customerForm(null, id => location.hash = '#customer/' + id);
-  paint();
-}
 
-async function pCustomer(id) {
-  const from = sessionStorage.getItem('ws_from') || '', to = sessionStorage.getItem('ws_to') || '';
-  const q = {id}; if (from) q.from = from; if (to) q.to = to;
-  const st = await api('statement', q); const c = st.customer;
-  view().innerHTML = `<h1 class="pg">${esc(c.name)} ${c.active ? '' : '<span class="pill p-grey">موقف</span>'}<span class="sp"></span>
-    <a class="btn small" href="#new/${id}">+ فاتورة</a><button class="btn small orange" id="pay">+ دفعة</button><button class="btn small ghost" id="edit">تعديل</button></h1>
-  <div class="grid g4">
-    <div class="hero kpi" style="grid-column:span 2"><div class="l">${c.balance < -0.0005 ? 'له عندك' : 'عليه'}</div><div class="v num">${omr(Math.abs(c.balance))} <span style="font-size:18px">ر.ع</span></div>
-      <div class="s">${esc([c.phone, c.address, c.cr_no ? 'CR ' + c.cr_no : ''].filter(Boolean).join(' · ')) || '&nbsp;'}</div></div>
-    <div class="card kpi"><div class="l">فواتير الفترة</div><div class="v num">${omr(st.debit)}</div><div class="s">رصيد سابق <span class="num">${omr(st.opening)}</span></div></div>
-    <div class="card kpi"><div class="l">دفعات الفترة</div><div class="v num good">${omr(st.credit)}</div><div class="s">${c.notes ? esc(c.notes) : '&nbsp;'}</div></div>
-  </div>
-  <h2 class="row">كشف الحساب <span class="sp"></span>
-    <label class="muted" style="font-size:13px">من <input type="date" class="s" id="from" value="${esc(from)}" style="width:auto"></label>
-    <label class="muted" style="font-size:13px">إلى <input type="date" class="s" id="to" value="${esc(to)}" style="width:auto"></label>
-    <button class="btn xs ghost" id="all">كل الفترة</button><button class="btn small" id="print">طباعة / PDF</button>
-    ${c.phone ? `<a class="btn small ghost" target="_blank" rel="noopener" href="https://wa.me/${esc(c.phone.replace(/\D/g, ''))}?text=${encodeURIComponent('السلام عليكم، رصيد حسابكم عندنا: ' + omr(c.balance) + ' ر.ع')}">واتساب</a>` : ''}</h2>
-  <table class="t"><thead><tr><th>التاريخ</th><th>البيان</th><th class="e">فواتير</th><th class="e">دفعات</th><th class="e">الرصيد</th></tr></thead><tbody>
-    <tr><td>${from ? day(from) : ''}</td><td><b>رصيد سابق</b></td><td></td><td></td><td class="e num"><b>${omr(st.opening)}</b></td></tr>
-    ${st.rows.map(r => r.kind === 'invoice'
-      ? `<tr class="click" data-href="#invoice/${r.invoice_id}"><td>${day(r.date)}</td><td>فاتورة <span class="num">${esc(r.ref)}</span></td><td class="e num">${omr(r.debit)}</td><td></td><td class="e num">${omr(r.balance)}</td></tr>`
-      : `<tr><td>${day(r.date)}</td><td>دفعة · ${esc(METHOD[r.method] || r.method)}${r.ref ? ` (<span class="num">${esc(r.ref)}</span>)` : ''}${r.note ? ` <span class="muted">· ${esc(r.note)}</span>` : ''}</td><td></td><td class="e num good">${omr(r.credit)}</td><td class="e num">${omr(r.balance)}</td></tr>`).join('')}
-    <tr><td></td><td><b>الرصيد</b></td><td class="e num"><b>${omr(st.debit)}</b></td><td class="e num good"><b>${omr(st.credit)}</b></td><td class="e num"><b>${omr(st.closing)}</b></td></tr>
-  </tbody></table>`;
-  bindRows();
-  const setRange = () => { sessionStorage.setItem('ws_from', $('#from').value); sessionStorage.setItem('ws_to', $('#to').value); pCustomer(id); };
-  $('#from').onchange = setRange; $('#to').onchange = setRange;
-  $('#all').onclick = () => { sessionStorage.removeItem('ws_from'); sessionStorage.removeItem('ws_to'); pCustomer(id); };
-  $('#pay').onclick = () => paymentForm(id, null, Math.max(0, c.balance), () => pCustomer(id));
-  $('#edit').onclick = () => customerForm(c, () => pCustomer(id), () => location.hash = '#customers');
-  $('#print').onclick = async () => {
-    const w = window.open('', '_blank');
-    try { const r = await api('statement', {...q, format: 'html'}); w.document.open(); w.document.write(r.html); w.document.close(); }
-    catch (err) { w.close(); toast(errText(err), false); }
-  };
-}
 
 function customerForm(c, onSaved, onDeleted) {
   openModal(`<h3>${c ? 'عدّل الزبون' : 'زبون جديد'}</h3><form class="form" id="cf">
@@ -898,41 +789,6 @@ function paymentForm(customerId, invoiceId, suggested, onDone) {
 }
 
 /* ---------- inventory ---------- */
-async function pInventory(tab) {
-  const [pr, br, ar] = await Promise.all([api('products'), api('purchases'), api('adjustments')]);
-  const products = pr.products, active = products.filter(p => p.active);
-  const tabs = {stock: 'المخزون', purchases: 'الشحنات', adjustments: 'التعديلات'};
-  let body = '';
-  if (tab === 'purchases') {
-    body = br.purchases.length ? `<table class="t"><thead><tr><th>الشحنة</th><th>الصنف</th><th class="hide-m">التاريخ</th><th>الحالة</th><th class="e">الكمية</th><th class="e">الباقي</th><th class="e hide-m">الكلفة للحبة</th><th class="e hide-m">المجموع</th><th></th></tr></thead><tbody>
-      ${br.purchases.map(b => `<tr><td class="num"><b>${esc(b.number)}</b><div class="muted" style="font-size:12px">${esc(b.supplier)}</div></td><td>${esc(b.product)}</td><td class="hide-m">${day(b.purchase_date)}</td>
-      <td><span class="pill ${b.status === 'received' ? 'p-paid' : 'p-unpaid'}">${esc(PSTATE[b.status] || b.status)}</span></td><td class="e num">${qty(b.qty)}</td>
-      <td class="e num">${qty(b.remaining)}<div class="bar" style="margin-top:4px"><i style="width:${b.qty > 0 ? Math.min(100, b.sold / b.qty * 100) : 0}%"></i></div></td>
-      <td class="e num hide-m">${omr(b.landed_cost)}</td><td class="e num hide-m">${omr(b.total_cost)}</td>
-      <td class="e" style="white-space:nowrap"><button class="btn xs ghost" data-editp="${b.id}">تعديل</button>${b.sold <= 0 ? ` <button class="btn xs ghost" data-delp="${b.id}">حذف</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="card empty">ما فيه شحنات</div>';
-  } else if (tab === 'adjustments') {
-    body = ar.adjustments.length ? `<table class="t"><thead><tr><th>الصنف</th><th>السبب</th><th class="hide-m">التاريخ</th><th class="e">الكمية</th><th></th></tr></thead><tbody>
-      ${ar.adjustments.map(a => `<tr><td>${esc(a.product)}</td><td>${esc(a.reason)}</td><td class="hide-m">${day(a.adj_date)}</td><td class="e num ${a.qty_change > 0 ? 'good' : 'bad'}"><b>${a.qty_change > 0 ? '+' : ''}${qty(a.qty_change)}</b></td>
-      <td class="e"><button class="btn xs ghost" data-dela="${a.id}">حذف</button></td></tr>`).join('')}</tbody></table>` : '<div class="card empty">ما فيه تعديلات</div>';
-  } else {
-    const value = active.reduce((a, p) => a + Math.max(0, p.stock) * p.cost, 0);
-    body = `<table class="t"><thead><tr><th>الصنف</th><th class="hide-m">الكود</th><th class="e">في المخزون</th><th class="e hide-m">حد الطلب</th><th class="e">التكلفة</th><th class="e hide-m">القيمة</th></tr></thead><tbody>
-      ${active.map(p => `<tr><td><b>${esc(p.name)}</b></td><td class="hide-m num muted">${esc(p.code)}</td><td class="e num ${p.stock <= 0 ? 'bad' : p.low ? 'warn' : 'good'}"><b>${qty(p.stock)}</b> <span class="muted">${esc(p.unit)}</span></td>
-      <td class="e num hide-m">${qty(p.reorder_point)}</td><td class="e num">${omr(p.cost)}</td><td class="e num hide-m">${omr(Math.max(0, p.stock) * p.cost)}</td></tr>`).join('')}</tbody></table>
-      <p class="muted" style="font-size:13px">قيمة المخزون بالتكلفة: <b class="num">${omr(value)}</b> ر.ع · الكمية = الافتتاحي + الشحنات الواصلة − المباع + التعديلات.</p>`;
-  }
-  view().innerHTML = `<h1 class="pg">المخزون والشحنات <span class="sp"></span>
-    <div class="seg">${Object.entries(tabs).map(([k, v]) => `<button data-t="${k}" class="${tab === k ? 'on' : ''}">${v}</button>`).join('')}</div>
-    <a class="btn small ghost" href="#products">الأصناف</a><button class="btn small" id="newP">+ شحنة</button><button class="btn small ghost" id="adj">± تعديل المخزون</button></h1>${body}`;
-  document.querySelectorAll('.seg button').forEach(b => b.onclick = () => location.hash = '#inventory/' + b.dataset.t);
-  const reload = () => pInventory(tab);
-  const suppliers = [...new Set(br.purchases.map(x => (x.supplier || '').trim()).filter(Boolean))];
-  $('#newP').onclick = () => purchaseForm(null, products, reload, suppliers);
-  $('#adj').onclick = () => adjustForm(products, reload);
-  document.querySelectorAll('[data-editp]').forEach(b => b.onclick = () => purchaseForm(br.purchases.find(x => x.id === +b.dataset.editp), products, reload, suppliers));
-  document.querySelectorAll('[data-delp]').forEach(b => b.onclick = async () => { if (!confirm('تحذف الشحنة؟')) return; try { await api('purchase_delete', {}, {id: +b.dataset.delp}); toast('انحذفت'); reload(); } catch (err) { toast(errText(err), false); } });
-  document.querySelectorAll('[data-dela]').forEach(b => b.onclick = async () => { if (!confirm('تحذف التعديل؟')) return; try { await api('adjust_delete', {}, {id: +b.dataset.dela}); toast('انحذف'); reload(); } catch (err) { toast(errText(err), false); } });
-}
 
 function purchaseForm(b, products, onDone, suppliers = []) {
   const st = {pid: b ? b.product_id : (products.find(p => p.active)?.id || 0), status: b ? b.status : 'received'};
@@ -1004,15 +860,6 @@ function adjustForm(products, onDone) {
 }
 
 /* ---------- products ---------- */
-async function pProducts() {
-  const r = await api('products');
-  view().innerHTML = `<h1 class="pg">الأصناف <span class="sp"></span><button class="btn small" id="add">+ صنف</button></h1>
-  <table class="t"><thead><tr><th>الصنف</th><th class="hide-m">الكود</th><th class="hide-m">الوحدة</th><th class="e">سعر الجملة</th><th class="e">التكلفة</th><th class="e hide-m">حد الطلب</th></tr></thead><tbody>
-  ${r.products.map(p => `<tr class="click" data-pid="${p.id}"><td><b>${esc(p.name)}</b> ${p.active ? '' : '<span class="pill p-grey">موقف</span>'}</td><td class="hide-m num muted">${esc(p.code)}</td><td class="hide-m">${esc(p.unit)}</td>
-  <td class="e num"><b>${omr(p.price)}</b></td><td class="e num">${omr(p.cost)}</td><td class="e num hide-m">${qty(p.reorder_point)}</td></tr>`).join('')}</tbody></table>`;
-  $('#add').onclick = () => productForm(null, pProducts);
-  document.querySelectorAll('[data-pid]').forEach(tr => tr.onclick = () => productForm(r.products.find(p => p.id === +tr.dataset.pid), pProducts));
-}
 
 function productForm(p, onDone) {
   openModal(`<h3>${p ? 'عدّل الصنف' : 'صنف جديد'}</h3><form class="form" id="prf">
@@ -1044,7 +891,7 @@ async function pReport(month) {
   const mName = new Date(from + 'T00:00:00').toLocaleDateString('ar-OM', {month: 'long', year: 'numeric'});
   const maxC = Math.max(1, ...r.customers.map(c => c.sales)), maxP = Math.max(1, ...r.products.map(x => x.sales));
   const isNow = m >= today().slice(0, 7);
-  view().innerHTML = `<h1 class="pg">التقرير <span class="sp"></span>
+  view().innerHTML = `<div class="pgw" style="max-width:980px"><h1 class="pg" style="margin:0">التقرير <span class="sp"></span>
     <div class="seg" style="align-items:center"><button id="prev" aria-label="الشهر اللي قبل">›</button><b style="padding:0 10px;font-size:15px">${esc(mName)}</b><button id="next" aria-label="الشهر اللي بعد" ${isNow ? 'disabled style="opacity:.35"' : ''}>‹</button></div>
     <button class="btn small orange" id="xls">⤓ تنزيل إكسل</button></h1>
   <div class="grid g4">
@@ -1063,7 +910,7 @@ async function pReport(month) {
       ${r.products.length ? r.products.map(x => `<div style="padding:10px 0;border-bottom:1px solid var(--line)"><div class="row" style="flex-wrap:nowrap"><b style="flex:1;font-size:14.5px">${esc(x.name)}</b><b class="num">${omr(x.sales)}</b></div>
         <div class="hint"><span class="num">${qty(x.qty)}</span> ${esc(x.unit)} · تكلفة <span class="num">${omr(x.cost)}</span> · ربح <span class="num ${x.profit >= 0 ? 'good' : 'bad'}">${omr(x.profit)}</span>${x.sales > 0 ? ` · <span class="num">${Math.round(x.profit / x.sales * 100)}%</span>` : ''}</div>
         <div class="bar" style="margin-top:6px;height:5px"><i style="width:${x.sales / maxP * 100}%;background:var(--acc)"></i></div></div>`).join('') : '<div class="empty">—</div>'}</div>
-  </div>`;
+  </div></div>`;
   $('#prev').onclick = () => location.hash = '#report/' + shift(-1);
   $('#next').onclick = () => { if (!isNow) location.hash = '#report/' + shift(1); };
   $('#xls').onclick = async () => {
@@ -1075,6 +922,251 @@ async function pReport(month) {
   };
 }
 
+/* ---------- shared pieces (phone-first, like the app) ---------- */
+const IC = {
+  pdf: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>',
+  wa: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 1-13.5 7.8L3 21l1.3-4.4A9 9 0 1 1 21 12z"/></svg>',
+  pay: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4z"/></svg>',
+  inv: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10l2 2v16l-3-2-2 2-2-2-2 2-2-2-3 2V5z"/><path d="M9 9h6M9 13h6"/></svg>',
+  users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.8.7 3 2.5 3.5 5.2"/></svg>',
+  box: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg>',
+  chart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
+  tag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>',
+  link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg>',
+};
+const stColor = st => st === 'paid' ? 'var(--gd)' : st === 'void' ? 'var(--sub)' : 'var(--wr)';
+const stIcon = st => st === 'paid' ? '✓' : st === 'void' ? '✕' : '•';
+const invRow = i => `<a class="lr" href="#invoice/${i.id}">
+  <span class="ic" style="background:color-mix(in srgb,${stColor(i.state)} 16%,transparent);color:${stColor(i.state)}">${stIcon(i.state)}</span>
+  <div class="tx"><div class="t1">${esc(i.customer)}</div><div class="t2"><span class="num">${esc(i.number)}</span> · ${day(i.issue_date)}</div></div>
+  <div class="vv"><div class="v1 num" style="${i.state === 'void' ? 'text-decoration:line-through' : ''}">${omr(i.total)}</div>
+  ${i.due > 0.0005 && i.state !== 'void' ? `<div class="v2 num warn">باقي ${omr(i.due)}</div>` : `<div class="v2" style="color:${stColor(i.state)}">${esc(STATE[i.state] || '')}</div>`}</div></a>`;
+function invoiceTable(list) { return list.length ? `<div class="lst">${list.map(invRow).join('')}</div>` : '<div class="card empty">ما فيه فواتير</div>'; }
+const avatar = (name, s = 40) => `<span class="av" style="width:${s}px;height:${s}px;font-size:${Math.round(s * .42)}px">${esc(String(name || '?').trim().slice(0, 1))}</span>`;
+const waLink = (phone, text) => `https://wa.me/${String(phone).replace(/\D/g, '').replace(/^(?=[79]\d{7}$)/, '968')}?text=${encodeURIComponent(text)}`;
+
+/* ---------- home ---------- */
+async function pHome() {
+  const d = await api('dashboard');
+  const low = d.low_stock || [], pend = d.pending || [];
+  view().innerHTML = `<div class="pgw">
+  <div class="hro"><div class="lb">مستحق على الزباين <span class="sp" style="flex:1"></span>${d.overdue ? `<span class="stp" style="background:var(--acc);color:var(--onAcc)">${d.overdue} متأخرة</span>` : ''}</div>
+    <div class="am num">${omr(d.receivable)} <small>ر.ع</small></div>
+    <div class="hst"><div><span>فواتير الشهر</span><b class="num">${omr(d.month_invoiced)}</b></div><div><span>ربح الشهر</span><b class="num">${omr(d.month_profit)}</b></div><div><span>تحصيل الشهر</span><b class="num">${omr(d.month_collected)}</b></div></div></div>
+  <a class="bigbtn" href="#new">＋ فاتورة جديدة</a>
+  <div class="tl2">
+    <a href="#invoices"><span class="ic">${IC.inv}</span><div><b>الفواتير</b><small>${d.month_count} هالشهر</small></div></a>
+    <a href="#customers"><span class="ic">${IC.users}</span><div><b>الزباين</b><small>${pend.length ? pend.length + ' عليهم' : 'الرصيد والكشف'}</small></div></a>
+    <a href="#inventory"><span class="ic">${IC.box}</span><div><b>المخزون والشحنات</b><small class="${low.length ? 'warn' : ''}">${low.length ? low.length + ' قرّب يخلص' : 'كله تمام'}</small></div></a>
+    <a href="#report"><span class="ic">${IC.chart}</span><div><b>التقرير الشهري</b><small>الأفضل وإكسل</small></div></a>
+  </div>
+  ${low.length ? `<div class="secT">قرّب يخلص</div><div class="lst">${low.map(p => `<a class="lr" href="#inventory"><span class="ic" style="background:color-mix(in srgb,var(--wr) 15%,transparent);color:var(--wr)">!</span><div class="tx"><div class="t1">${esc(p.name)}</div></div><div class="vv"><div class="v1 num ${p.stock <= 0 ? 'bad' : 'warn'}">${qty(p.stock)}</div><div class="v2">${esc(p.unit)}</div></div></a>`).join('')}</div>` : ''}
+  ${pend.length ? `<div class="secT">فلوس ما انقبضت <span class="sp"></span>الأقدم أول</div><div class="lst">${pend.map(c => `<a class="lr" href="#customer/${c.customer_id}">${avatar(c.name, 36)}<div class="tx"><div class="t1">${esc(c.name)}</div><div class="t2 ${c.days > 30 ? 'bad' : ''}">${c.count} فاتورة · أقدم وحدة قبل ${c.days} يوم</div></div><div class="vv"><div class="v1 num warn">${omr(c.due)}</div></div></a>`).join('')}</div>` : ''}
+  <div class="secT">آخر الفواتير <span class="sp"></span>الجاية: <span class="num">${esc(d.next_number)}</span></div>
+  ${invoiceTable(d.recent || [])}
+  </div>`;
+}
+
+/* ---------- invoices ---------- */
+let invFilter = 'all';
+async function pInvoices() {
+  const r = await api('invoices', invFilter === 'open' ? {state: 'open'} : {});
+  const list = r.invoices;
+  view().innerHTML = `<div class="pgw">
+    <div class="ph"><h1>الفواتير</h1><a class="ib acc" href="#new" aria-label="فاتورة جديدة">＋</a></div>
+    ${sgHTML('invSg', [['all', 'الكل'], ['open', 'غير مدفوعة']], invFilter)}
+    <div id="sumHero"></div>
+    <div class="well"><input id="q" placeholder="رقم الفاتورة أو الزبون" type="search"></div>
+    <div id="list"></div></div>`;
+  const paint = () => {
+    const s = $('#q').value.trim().toLowerCase();
+    const l = s ? list.filter(i => i.number.toLowerCase().includes(s) || i.customer.toLowerCase().includes(s)) : list;
+    $('#list').innerHTML = invoiceTable(l);
+    const due = l.reduce((a, i) => a + (i.state === 'void' ? 0 : i.due || 0), 0);
+    $('#sumHero').innerHTML = invFilter === 'open' && l.length ? `<div class="hro" style="padding:16px"><div class="lb">الباقي على الزباين</div><div class="am num" style="font-size:28px">${omr(due)} <small>ر.ع</small></div></div>` : '';
+  };
+  $('#q').oninput = paint;
+  sgBind('invSg', v => { invFilter = v; pInvoices(); });
+  paint();
+}
+
+async function pInvoice(id) {
+  const i = await api('invoice', {id});
+  const link = location.origin + location.pathname.replace(/[^/]*$/, '') + `api/wholesale.php?a=view&t=${i.token}`;
+  const fee = i.charge_delivery && i.delivery_fee > 0, open = i.state === 'partial' || i.state === 'unpaid';
+  view().innerHTML = `<div class="pgw">
+  <div class="hro">
+    <div class="lb"><span class="num">${esc(i.number)}</span><span style="flex:1"></span><span class="stp" style="background:${i.state === 'paid' ? 'var(--gd)' : i.state === 'void' ? 'rgba(255,255,255,.15)' : 'var(--acc)'};color:${i.state === 'void' ? '#FAF3E0' : 'var(--onAcc)'}">${esc(STATE[i.state])}</span></div>
+    <div><a href="#customer/${i.customer_id}" style="color:#FAF3E0;font-weight:700;font-size:17px;text-decoration:none">${esc(i.customer)} ‹</a>
+      <div class="am num" style="${i.state === 'void' ? 'text-decoration:line-through' : ''}">${omr(open ? i.due : i.total)} <small>${open ? 'ر.ع باقي' : 'ر.ع'}</small></div></div>
+    <div class="hst"><div><span>التاريخ</span><b>${day(i.issue_date)}</b></div><div><span>الاستحقاق</span><b>${i.due_date ? day(i.due_date) : 'عند الاستلام'}</b></div>${open ? `<div><span>الإجمالي</span><b class="num">${omr(i.total)}</b></div>` : ''}</div>
+  </div>
+  <div class="qa">
+    <a href="${esc(link)}" target="_blank" rel="noopener">${IC.pdf}PDF</a>
+    ${i.customer_info.phone ? `<a target="_blank" rel="noopener" href="${waLink(i.customer_info.phone, `فاتورة ${i.number} · ${omr(i.total)} ر.ع\n${link}`)}">${IC.wa}واتساب</a>` : ''}
+    ${open ? `<button id="pay" type="button">${IC.pay}دفعة</button>` : ''}
+    ${i.state !== 'void' ? `<a href="#edit/${i.id}">${IC.edit}تعديل</a>` : ''}
+  </div>
+  ${i.state !== 'void' ? `<div class="secT">التوصيل</div><div class="lst" style="padding:12px">${sgHTML('dlvSg', Object.entries(DELIV), i.delivery_status || 'pending')}</div>` : ''}
+  <div class="secT">الأصناف</div>
+  <div class="lst">${i.items.map(x => `<div class="lr" style="cursor:default"><div class="tx"><div class="t1">${esc(x.name)}</div><div class="t2"><span class="num">${qty(x.qty)}</span> ${esc(x.unit)} × <span class="num">${omr(x.price)}</span></div></div><div class="vv"><div class="v1 num">${omr(x.line_total)}</div></div></div>`).join('')}
+    <div style="padding:12px 0;display:grid;gap:8px">
+      ${i.discount > 0 || fee ? `<div class="sumr"><span>المجموع</span><b class="num">${omr(i.subtotal)}</b></div>` : ''}
+      ${i.discount > 0 ? `<div class="sumr"><span>الخصم</span><b class="num good">− ${omr(i.discount)}</b></div>` : ''}
+      ${fee ? `<div class="sumr"><span>التوصيل</span><b class="num">${omr(i.delivery_fee)}</b></div>` : ''}
+      <div class="sumr big"><span>الإجمالي</span><span class="num">${omr(i.total)} ر.ع</span></div>
+      ${open ? `<div class="sumr"><span>المدفوع</span><b class="num">${omr(i.paid)}</b></div><div class="sumr big warn"><span>الباقي</span><span class="num">${omr(i.due)} ر.ع</span></div>` : ''}
+    </div></div>
+  <div class="secT">الدفعات</div>
+  <div class="lst">${i.payments.length ? i.payments.map(p => `<div class="lr" style="cursor:default"><span class="ic" style="background:color-mix(in srgb,var(--gd) 15%,transparent);color:var(--gd);border-radius:50%">✓</span>
+    <div class="tx"><div class="t1">${esc(METHOD[p.method] || p.method)} · ${day(p.pay_date)}</div>${p.note ? `<div class="t2">${esc(p.note)}</div>` : ''}</div>
+    <div class="vv"><div class="v1 num good">${omr(p.amount)}</div><button class="dbtn" data-delpay="${p.id}" type="button" style="margin-top:4px">حذف</button></div></div>`).join('') : '<div class="lr" style="cursor:default;color:var(--sub)">ما فيه دفعات</div>'}</div>
+  ${i.notes ? `<div class="secT">ملاحظات</div><div class="lst" style="padding:14px 16px;white-space:pre-line">${esc(i.notes)}</div>` : ''}
+  ${i.state !== 'void' ? `<div class="secT">لك بس · ما يطلع في الفاتورة</div><div class="lst" style="padding:12px 16px;display:grid;gap:8px"><div class="sumr"><span>التكلفة</span><b class="num">${omr(i.cost)}</b></div><div class="sumr big"><span>الربح</span><span class="num ${i.profit >= 0 ? 'good' : 'bad'}">${omr(i.profit)} ر.ع</span></div></div>` : ''}
+  <div class="lst"><button class="lr" id="copy" type="button" style="width:100%;border:0;background:none;font:inherit;color:var(--pri)"><span class="ic" style="background:var(--priS)">${IC.link}</span><span class="tx" style="text-align:start">انسخ رابط الفاتورة</span></button>
+    ${i.state !== 'void' ? `<button class="lr" id="void" type="button" style="width:100%;border:0;background:none;font:inherit;color:var(--bd)"><span class="ic" style="background:color-mix(in srgb,var(--bd) 14%,transparent)">✕</span><span class="tx" style="text-align:start">ألغِ الفاتورة</span></button>` : ''}</div>
+  ${i.state !== 'void' ? '<p class="hint" style="margin:0 6px">الفاتورة الملغية تبقى برقمها ومكتوب عليها VOID، وما تنحسب على الزبون.</p>' : ''}
+  </div>`;
+  $('#copy').onclick = async () => { try { await navigator.clipboard.writeText(link); toast('انسخ الرابط'); } catch (_) { prompt('الرابط', link); } };
+  if ($('#dlvSg')) sgBind('dlvSg', async v => { try { await api('delivery_set', {}, {id, delivery_status: v}); toast('انحفظ'); } catch (err) { toast(errText(err), false); } });
+  if ($('#pay')) $('#pay').onclick = () => paymentForm(i.customer_id, id, i.due, () => pInvoice(id));
+  document.querySelectorAll('[data-delpay]').forEach(b => b.onclick = async () => {
+    if (!confirm('تحذف الدفعة؟')) return;
+    try { await api('payment_delete', {}, {id: +b.dataset.delpay}); toast('انحذفت الدفعة'); pInvoice(id); } catch (err) { toast(errText(err), false); }
+  });
+  if ($('#void')) $('#void').onclick = async () => {
+    if (!confirm(`تلغي الفاتورة ${i.number}؟`)) return;
+    try { await api('invoice_void', {}, {id}); toast('انلغت الفاتورة'); pInvoice(id); } catch (err) { toast(errText(err), false); }
+  };
+}
+
+/* ---------- customers ---------- */
+async function pCustomers() {
+  const r = await api('customers'); const all = r.customers;
+  let owing = false;
+  const owed = all.reduce((a, c) => a + Math.max(0, c.balance), 0), nOwe = all.filter(c => c.balance > 0.0005).length;
+  view().innerHTML = `<div class="pgw">
+    <div class="ph"><h1>الزباين</h1><button class="ib acc" id="add" aria-label="زبون جديد">＋</button></div>
+    ${owed > 0 ? `<div class="hro" style="padding:16px"><div class="lb">المجموع على الزباين<span style="flex:1"></span><span style="font-weight:500;font-size:12.5px">${nOwe} زبون</span></div><div class="am num" style="font-size:30px">${omr(owed)} <small>ر.ع</small></div></div>` : ''}
+    ${sgHTML('cSg', [['0', 'الكل'], ['1', 'عليهم فلوس']], '0')}
+    <div class="well"><input id="q" placeholder="الاسم أو الرقم" type="search"></div>
+    <div id="list"></div></div>`;
+  const paint = () => {
+    const s = $('#q').value.trim().toLowerCase();
+    const l = all.filter(c => (!owing || c.balance > 0.0005) && (!s || c.name.toLowerCase().includes(s) || (c.phone || '').includes(s)));
+    l.sort((a, b) => owing ? b.balance - a.balance : 0);
+    $('#list').innerHTML = l.length ? `<div class="lst">${l.map(c => `<a class="lr" href="#customer/${c.id}">${avatar(c.name)}
+      <div class="tx"><div class="t1">${esc(c.name)} ${c.active ? '' : '<span class="pill p-grey">موقف</span>'}</div>${c.phone ? `<div class="t2 num" style="direction:ltr;text-align:end">${esc(c.phone)}</div>` : ''}</div>
+      <div class="vv"><div class="v1 num ${c.balance > 0.0005 ? 'warn' : c.balance < -0.0005 ? 'good' : 'muted'}">${omr(Math.abs(c.balance))}</div><div class="v2">${Math.abs(c.balance) < 0.0005 ? 'صافي' : c.balance < 0 ? 'له' : 'عليه'}</div></div></a>`).join('')}</div>` : '<div class="card empty">ما فيه زباين</div>';
+  };
+  $('#q').oninput = paint;
+  sgBind('cSg', v => { owing = v === '1'; paint(); });
+  $('#add').onclick = () => customerForm(null, id => location.hash = '#customer/' + id);
+  paint();
+}
+
+async function pCustomer(id) {
+  const from = sessionStorage.getItem('ws_from') || '', to = sessionStorage.getItem('ws_to') || '';
+  const q = {id}; if (from) q.from = from; if (to) q.to = to;
+  const st = await api('statement', q); const c = st.customer;
+  const t = today(), m3 = addDays(t, -90).slice(0, 8) + '01', m1 = t.slice(0, 8) + '01';
+  const range = !from && !to ? 'all' : from === m3 && !to ? '3m' : from === m1 && !to ? '1m' : 'custom';
+  view().innerHTML = `<div class="pgw">
+  <div class="hro">
+    <div class="row" style="flex-wrap:nowrap"><span class="av" style="width:46px;height:46px;background:#FAF3E0;color:var(--hero);font-size:19px">${esc(c.name.trim().slice(0, 1))}</span>
+      <div style="min-width:0"><b style="font-size:17px">${esc(c.name)}</b> ${c.active ? '' : '<span class="stp" style="background:rgba(255,255,255,.15)">موقف</span>'}<div style="font-size:12.5px;opacity:.75">${esc([c.phone, c.address].filter(Boolean).join(' · ')) || '&nbsp;'}</div></div></div>
+    <div><div class="lb">${Math.abs(c.balance) < 0.0005 ? 'الحساب صافي' : c.balance < 0 ? 'له عندك' : 'عليه'}</div><div class="am num">${omr(Math.abs(c.balance))} <small>ر.ع</small></div></div>
+  </div>
+  <div class="qa">
+    <a href="#new/${id}">${IC.inv}فاتورة</a><button id="pay" type="button">${IC.pay}دفعة</button>
+    ${c.phone ? `<a target="_blank" rel="noopener" href="${waLink(c.phone, 'السلام عليكم، رصيد حسابكم عندنا: ' + omr(c.balance) + ' ر.ع')}">${IC.wa}واتساب</a>` : ''}
+    <button id="edit" type="button">${IC.edit}تعديل</button>
+  </div>
+  <div class="secT">كشف الحساب</div>
+  <div class="lst" style="padding:12px;display:grid;gap:10px">
+    <div class="chips" id="rng">${[['all', 'كل الفترة'], ['3m', 'آخر ٣ شهور'], ['1m', 'هالشهر'], ['custom', 'فترة ثانية']].map(([k, v]) => `<button class="chip ${range === k ? 'on' : ''}" type="button" data-r="${k}">${v}</button>`).join('')}</div>
+    <div class="row ${range === 'custom' ? '' : 'hidden'}" id="cust" style="flex-wrap:nowrap"><input type="date" class="s" id="from" value="${esc(from)}"><span class="muted">←</span><input type="date" class="s" id="to" value="${esc(to)}"></div>
+    <button class="btn small ghost" id="print" type="button" style="width:100%">${IC.pdf.replace('<svg', '<svg width="18" height="18"')} كشف الحساب PDF</button>
+  </div>
+  <div class="lst">
+    <div class="lr" style="cursor:default"><div class="tx"><div class="t1">رصيد سابق</div>${from ? `<div class="t2">قبل ${day(from)}</div>` : ''}</div><div class="vv"><div class="v1 num">${omr(st.opening)}</div></div></div>
+    ${st.rows.map(r => r.kind === 'invoice'
+      ? `<a class="lr" href="#invoice/${r.invoice_id}"><span class="ic" style="background:var(--priS);color:var(--pri)">${IC.inv.replace('<svg', '<svg width="18" height="18"')}</span><div class="tx"><div class="t1">فاتورة <span class="num">${esc(r.ref)}</span></div><div class="t2">${day(r.date)}</div></div><div class="vv"><div class="v1 num">+ ${omr(r.debit)}</div><div class="v2 num">${omr(r.balance)}</div></div></a>`
+      : `<div class="lr" style="cursor:default"><span class="ic" style="background:color-mix(in srgb,var(--gd) 15%,transparent);color:var(--gd)">✓</span><div class="tx"><div class="t1">دفعة · ${esc(METHOD[r.method] || r.method)}${r.ref ? ` <span class="num muted">(${esc(r.ref)})</span>` : ''}</div><div class="t2">${day(r.date)}${r.note ? ' · ' + esc(r.note) : ''}</div></div><div class="vv"><div class="v1 num good">− ${omr(r.credit)}</div><div class="v2 num">${omr(r.balance)}</div></div></div>`).join('')}
+    <div class="lr" style="cursor:default"><div class="tx"><div class="t1">الرصيد الحين</div><div class="t2">فواتير <span class="num">${omr(st.debit)}</span> · دفعات <span class="num">${omr(st.credit)}</span></div></div><div class="vv"><div class="v1 num" style="font-size:17px">${omr(st.closing)}</div></div></div>
+  </div>
+  ${c.notes ? `<div class="secT">ملاحظات</div><div class="lst" style="padding:14px 16px">${esc(c.notes)}</div>` : ''}
+  </div>`;
+  const setR = (f, tt) => { if (f) sessionStorage.setItem('ws_from', f); else sessionStorage.removeItem('ws_from'); if (tt) sessionStorage.setItem('ws_to', tt); else sessionStorage.removeItem('ws_to'); pCustomer(id); };
+  $('#rng').onclick = e => { const b = e.target.closest('[data-r]'); if (!b) return; const k = b.dataset.r;
+    if (k === 'all') setR('', ''); else if (k === '3m') setR(m3, ''); else if (k === '1m') setR(m1, ''); else { $('#cust').classList.remove('hidden'); $('#rng').querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b)); } };
+  $('#from').onchange = $('#to').onchange = () => setR($('#from').value, $('#to').value);
+  $('#pay').onclick = () => paymentForm(id, null, Math.max(0, c.balance), () => pCustomer(id));
+  $('#edit').onclick = () => customerForm(c, () => pCustomer(id), () => location.hash = '#customers');
+  $('#print').onclick = async () => {
+    const w = window.open('', '_blank');
+    try { const r = await api('statement', {...q, format: 'html'}); w.document.open(); w.document.write(r.html); w.document.close(); }
+    catch (err) { w.close(); toast(errText(err), false); }
+  };
+}
+
+/* ---------- inventory ---------- */
+async function pInventory(tab) {
+  const [pr, br, ar] = await Promise.all([api('products'), api('purchases'), api('adjustments')]);
+  const products = pr.products, active = products.filter(p => p.active);
+  const stColorP = p => p.stock <= 0 ? 'var(--bd)' : p.low ? 'var(--wr)' : 'var(--gd)';
+  let body = '';
+  if (tab === 'purchases') {
+    body = br.purchases.length ? `<div class="lst">${br.purchases.map(b => `<div class="lr" data-editp="${b.id}">
+      <div class="tx"><div class="t1"><span class="num">${esc(b.number)}</span> <span class="stp" style="background:color-mix(in srgb,${b.status === 'received' ? 'var(--gd)' : 'var(--wr)'} 16%,transparent);color:${b.status === 'received' ? 'var(--gd)' : 'var(--wr)'}">${esc(PSTATE[b.status] || b.status)}</span></div>
+      <div class="t2">${esc(b.product)} · ${day(b.purchase_date)}${b.supplier ? ' · ' + esc(b.supplier) : ''}</div>
+      <div class="minibar"><i style="width:${b.qty > 0 ? Math.min(100, b.sold / b.qty * 100) : 0}%;background:var(--pri)"></i></div></div>
+      <div class="vv"><div class="v1 num">${qty(b.remaining)} <span class="muted" style="font-weight:400;font-size:12px">/ ${qty(b.qty)}</span></div><div class="v2">الحبة <span class="num">${omr(b.landed_cost)}</span></div>
+      ${b.sold <= 0 ? `<button class="dbtn" data-delp="${b.id}" type="button" style="margin-top:4px">حذف</button>` : ''}</div></div>`).join('')}</div>
+      <p class="hint" style="margin:0 6px">اضغط على الشحنة عشان تعدّلها. الشحنة الواصلة تزيد المخزون، وتكلفتها مع الشحن تصير تكلفة الصنف.</p>` : '<div class="card empty">ما فيه شحنات</div>';
+  } else if (tab === 'adjustments') {
+    body = ar.adjustments.length ? `<div class="lst">${ar.adjustments.map(a => `<div class="lr" style="cursor:default"><span class="ic" style="background:color-mix(in srgb,${a.qty_change > 0 ? 'var(--gd)' : 'var(--bd)'} 15%,transparent);color:${a.qty_change > 0 ? 'var(--gd)' : 'var(--bd)'}">${a.qty_change > 0 ? '+' : '−'}</span>
+      <div class="tx"><div class="t1">${esc(a.product)}</div><div class="t2">${esc(a.reason)} · ${day(a.adj_date)}</div></div>
+      <div class="vv"><div class="v1 num ${a.qty_change > 0 ? 'good' : 'bad'}">${a.qty_change > 0 ? '+' : ''}${qty(a.qty_change)}</div><button class="dbtn" data-dela="${a.id}" type="button" style="margin-top:4px">حذف</button></div></div>`).join('')}</div>` : '<div class="card empty">ما فيه تعديلات</div>';
+  } else {
+    const value = active.reduce((a, p) => a + Math.max(0, p.stock) * p.cost, 0);
+    body = `<div class="lst">${active.map(p => { const top = Math.max(p.reorder_point * 3, p.stock, 1); return `<div class="lr" style="cursor:default">
+      <div class="tx"><div class="t1">${esc(p.name)}</div><div class="t2">حد الطلب <span class="num">${qty(p.reorder_point)}</span> · التكلفة <span class="num">${omr(p.cost)}</span></div>
+      <div class="minibar"><i style="width:${Math.max(0, p.stock) / top * 100}%;background:${stColorP(p)}"></i></div></div>
+      <div class="vv"><div class="v1 num" style="font-size:20px;color:${stColorP(p)}">${qty(p.stock)}</div><div class="v2">${esc(p.unit)}</div></div></div>`; }).join('')}</div>
+      <p class="hint" style="margin:0 6px">قيمة المخزون بالتكلفة: <b class="num">${omr(value)}</b> ر.ع</p>`;
+  }
+  view().innerHTML = `<div class="pgw">
+    <div class="ph"><h1>المخزون</h1><button class="ib" id="adj" aria-label="تعديل المخزون">±</button><button class="ib acc" id="newP" aria-label="شحنة جديدة">＋</button></div>
+    ${sgHTML('invTab', [['stock', 'المخزون'], ['purchases', 'الشحنات'], ['adjustments', 'التعديلات']], tab)}
+    ${body}
+    <div class="lst"><a class="lr" href="#products"><span class="ic" style="background:var(--priS);color:var(--pri)">${IC.tag}</span><div class="tx"><div class="t1">الأصناف والأسعار</div></div><span class="muted">‹</span></a></div></div>`;
+  sgBind('invTab', v => location.hash = '#inventory/' + v);
+  const reload = () => pInventory(tab);
+  const suppliers = [...new Set(br.purchases.map(x => (x.supplier || '').trim()).filter(Boolean))];
+  $('#newP').onclick = () => purchaseForm(null, products, reload, suppliers);
+  $('#adj').onclick = () => adjustForm(products, reload);
+  document.querySelectorAll('[data-editp]').forEach(b => b.onclick = e => { if (e.target.closest('[data-delp]')) return; purchaseForm(br.purchases.find(x => x.id === +b.dataset.editp), products, reload, suppliers); });
+  document.querySelectorAll('[data-delp]').forEach(b => b.onclick = async () => { if (!confirm('تحذف الشحنة؟')) return; try { await api('purchase_delete', {}, {id: +b.dataset.delp}); toast('انحذفت'); reload(); } catch (err) { toast(errText(err), false); } });
+  document.querySelectorAll('[data-dela]').forEach(b => b.onclick = async () => { if (!confirm('تحذف التعديل؟')) return; try { await api('adjust_delete', {}, {id: +b.dataset.dela}); toast('انحذف'); reload(); } catch (err) { toast(errText(err), false); } });
+}
+
+/* ---------- products ---------- */
+async function pProducts() {
+  const r = await api('products');
+  view().innerHTML = `<div class="pgw">
+    <div class="ph"><h1>الأصناف</h1><button class="ib acc" id="add" aria-label="صنف جديد">＋</button></div>
+    <div class="lst">${r.products.map(p => { const mg = p.price - p.cost; return `<div class="lr" data-pid="${p.id}">
+      <div class="tx"><div class="t1">${esc(p.name)} ${p.active ? '' : '<span class="pill p-grey">موقف</span>'}</div><div class="t2"><span class="num">${esc(p.code)}</span> · ${esc(p.unit)} · التكلفة <span class="num">${omr(p.cost)}</span></div></div>
+      <div class="vv"><div class="v1 num" style="color:var(--pri)">${omr(p.price)}</div>${p.cost > 0 ? `<div class="v2 num ${mg >= 0 ? 'good' : 'bad'}">ربح ${omr(mg)}</div>` : ''}</div></div>`; }).join('')}</div>
+    <p class="hint" style="margin:0 6px">اضغط على الصنف عشان تعدّل سعره أو تكلفته.</p></div>`;
+  $('#add').onclick = () => productForm(null, pProducts);
+  document.querySelectorAll('[data-pid]').forEach(tr => tr.onclick = () => productForm(r.products.find(p => p.id === +tr.dataset.pid), pProducts));
+}
+
+function bindRows() {}
+
 /* ---------- settings ---------- */
 async function pSettings() {
   const s = await api('settings');
@@ -1084,7 +1176,11 @@ async function pSettings() {
     ['الترقيم', [['prefix', 'بادئة الرقم'], ['next_no', 'رقم الفاتورة الجاية'], ['due_days', 'أيام الاستحقاق (معلومة)']]],
     ['آخر الفاتورة', [['footer', 'جملة الشكر']]],
   ];
-  view().innerHTML = `<h1 class="pg">الإعدادات <span class="sp"></span><a class="btn small ghost" href="#report">التقارير</a><a class="btn small ghost" href="#products">الأصناف والأسعار</a><a class="btn small ghost" href="#inventory">المخزون</a></h1><form id="sf" class="grid g2">
+  view().innerHTML = `<div class="pgw"><div class="ph"><h1>الإعدادات</h1></div>
+    <div class="lst"><a class="lr" href="#report"><span class="ic" style="background:var(--priS);color:var(--pri)">${IC.chart}</span><div class="tx"><div class="t1">التقرير الشهري</div></div><span class="muted">‹</span></a>
+      <a class="lr" href="#products"><span class="ic" style="background:var(--priS);color:var(--pri)">${IC.tag}</span><div class="tx"><div class="t1">الأصناف والأسعار</div></div><span class="muted">‹</span></a>
+      <a class="lr" href="#inventory"><span class="ic" style="background:var(--priS);color:var(--pri)">${IC.box}</span><div class="tx"><div class="t1">المخزون والشحنات</div></div><span class="muted">‹</span></a></div>
+    <form id="sf" class="grid" style="gap:14px">
     ${groups.map(([t, fs]) => `<div class="card form"><b>${t}</b>${fs.map(([k, l]) => `<label>${l}<input class="s ${['next_no', 'due_days', 'bank_account', 'transfer_mobile', 'cr_no'].includes(k) ? 'num' : ''}" name="${k}" value="${esc(s[k])}" ${ROLE === 'admin' ? '' : 'disabled'}></label>`).join('')}</div>`).join('')}
     <div style="grid-column:1/-1">${ROLE === 'admin' ? `<div class="err" id="sErr"></div><div class="actions"><button class="btn">احفظ</button></div>
     <p class="muted" style="font-size:12.5px">رقم الفاتورة الجاية لازم يكون أكبر من آخر رقم مستخدم.</p>` : '<p class="muted">صاحب المحل بس يقدر يغير الإعدادات.</p>'}</div></form>
@@ -1094,7 +1190,8 @@ async function pSettings() {
       <input type="file" id="impFile" accept=".json,application/json" class="s" style="padding:10px">
       <div class="err" id="impErr"></div><div id="impOk" class="good" style="font-weight:600"></div>
       <button class="btn small" id="impGo" type="button" disabled style="justify-self:start">استورد</button></div>` : ''}
-    <p class="muted" style="font-size:12.5px;margin-top:20px">داخل باسم <b class="num">${esc(ME)}</b></p>`;
+    <div class="lst"><button class="lr" type="button" id="logout3" style="width:100%;border:0;background:none;font:inherit;color:var(--bd)"><span class="ic" style="background:color-mix(in srgb,var(--bd) 14%,transparent)">⎋</span><span class="tx" style="text-align:start">خروج (داخل باسم <b class="num">${esc(ME)}</b>)</span></button></div></div>`;
+  $('#logout3').onclick = () => $('#logout').click();
   if (ROLE === 'admin') {
     paintUsers(); $('#addU').onclick = () => userForm(null, paintUsers);
     let impData = null;

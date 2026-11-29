@@ -32,3 +32,18 @@ New columns are added automatically on the first request after an update.
 GitHub Actions builds it on every push to `staff_app/**`, signs it with `staff_app/keystore/acai-staff.jks`
 and publishes `acai-dose-staff.apk` to the `app-latest` release. A background service rings for new
 website orders until they are accepted, even when the app is closed. Build logs go to the `ci-logs` branch.
+
+## Wholesale (Açaí Distribution)
+
+Invoices for cafés and shops that buy açaí in bulk, kept apart from both shops: `api/wholesale.php` with its own
+`ws_` tables (customers, products, shipments, stock adjustments, invoices, payments, settings) and its own account.
+Nothing here touches Açaí Dose or Karak Dose sales, expenses, reports or the management API.
+
+- Owner app → More → الجملة. The first time, the Açaí Dose owner (signed in) creates the wholesale account there;
+  the same screen resets its password later. The app sends the wholesale token as `X-WS-Token`.
+- Invoices: partial payments, customer balance and statement, delivery fee (charged or not) and status, cost and profit
+  (only in the app), optional sale from a particular shipment (its landed cost). Numbers continue from Settings → next number.
+- Stock = opening stock + received shipments − sold on invoices that move stock + adjustments.
+- The invoice and statement are A4 pages (`api/wholesale_doc.php`); the app turns them into a PDF to share.
+  The customer link is `/api/wholesale.php?a=view&t=<token>`.
+- `import` loads the old wholesale system's export (products, customers, purchases, invoices) into an empty system.

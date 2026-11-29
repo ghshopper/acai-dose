@@ -24,6 +24,7 @@ struct MoreView: View {
                 NavigationLink { ReportView() } label: { row("doc.text.magnifyingglass", .brand, "تقرير الشركاء", "المحلين مع بعض، وترسله واتساب بضغطة") }
                 NavigationLink { AccountsView() } label: { row("banknote.fill", .accent2, "الحسابات والتحويلات", "كم باقي على التطبيقات، ورصيد حساب الشركة") }
                 NavigationLink { CostView() } label: { row("shippingbox.fill", .good, "التكلفة والمخزون", "تكلفة كل كوب، الجرد، المشتريات") }
+                NavigationLink { WholesaleRoot() } label: { row("shippingbox.and.arrow.backward.fill", .accent2, "الجملة", "فواتير وحسابات الجملة، منفصلة عن المحلات") }
                 NavigationLink { IntegrationView() } label: { row("arrow.triangle.2.circlepath", .indigo, "ربط نظام الإدارة", "المبيعات والمصاريف تروح للنظام على طول") }
                 Button { sale = true } label: { row("bag.fill", .accent2, "مبيعات التطبيقات", "أدخل مبيعات " + kChannels.map(\.1).joined(separator: " و")) }
             }

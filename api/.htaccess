@@ -1,4 +1,4 @@
-<FilesMatch "^(config|lib|schema|loyalty|wallet_lib|gwallet_lib)\.php$">
+<FilesMatch "^(config|lib|schema|loyalty|wallet_lib|gwallet_lib|wholesale_doc)\.php$">
   Require all denied
 </FilesMatch>
 Options -Indexes

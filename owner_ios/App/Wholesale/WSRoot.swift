@@ -1,0 +1,305 @@
+import SwiftUI
+
+/// Wholesale entry (from More): its own sign-in, then the wholesale home.
+struct WholesaleRoot: View {
+    @State private var signedIn = WSAPI.shared.signedIn
+
+    var body: some View {
+        Group {
+            if signedIn {
+                WSHome { signedIn = false }
+            } else {
+                WSLoginView { signedIn = true }
+            }
+        }
+        .navigationTitle("الجملة")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Sign in with the wholesale account. The first time (no account yet) the Açaí Dose owner creates it here.
+struct WSLoginView: View {
+    let onLogin: () -> Void
+    @State private var hasAccount: Bool?
+    @State private var creating = false
+    @State private var user = ""
+    @State private var pass = ""
+    @State private var busy = false
+    @State private var err = ""
+
+    var body: some View {
+        Form {
+            Section {
+                VStack(spacing: 10) {
+                    Image(systemName: "shippingbox.and.arrow.backward.fill")
+                        .font(.system(size: 34, weight: .semibold)).foregroundStyle(Color.cream)
+                        .frame(width: 76, height: 76).background(Color.brand, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    Text("فواتير الجملة").font(.title2.bold())
+                    Text("حسابات وفواتير منفصلة، ما تدخل في مبيعات أساي دوز ولا كرك دوز")
+                        .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity).padding(.vertical, 8)
+                .listRowBackground(Color.clear)
+            }
+            if hasAccount == nil {
+                Section { HStack { Spacer(); ProgressView(); Spacer() } }
+            } else {
+                Section {
+                    TextField("اسم المستخدم", text: $user)
+                        .textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .environment(\.layoutDirection, .leftToRight).multilineTextAlignment(.leading)
+                    SecureField(creating ? "كلمة السر (٦ حروف أو أكثر)" : "كلمة السر", text: $pass)
+                        .textContentType(creating ? .newPassword : .password)
+                } header: {
+                    Text(creating ? (hasAccount == true ? "اسم مستخدم وكلمة سر جديدة" : "سوّ حساب الجملة") : "دخول حساب الجملة")
+                } footer: {
+                    if creating {
+                        Text(hasAccount == true
+                             ? "يغيّر بيانات دخول حساب الجملة ويطلع أي جهاز داخل فيه. يحتاج تكون داخل بحساب صاحب المحل في أساي دوز."
+                             : "أول مرة: سوّ حساب خاص بالجملة. يحتاج تكون داخل بحساب صاحب المحل في أساي دوز.")
+                    }
+                }
+                if !err.isEmpty {
+                    Section { Text(err).foregroundStyle(Color.bad).font(.subheadline.weight(.semibold)) }
+                }
+                Section {
+                    Button { Task { await go() } } label: {
+                        HStack {
+                            Spacer()
+                            if busy { ProgressView() } else { Text(creating ? "احفظ وادخل" : "دخول").bold() }
+                            Spacer()
+                        }
+                    }
+                    .disabled(busy || user.trimmingCharacters(in: .whitespaces).isEmpty || pass.isEmpty)
+                }
+                if hasAccount == true {
+                    Section {
+                        Button(creating ? "عندي الحساب، أبي أدخل" : "نسيت كلمة السر؟ غيّرها") { creating.toggle(); err = "" }
+                            .font(.footnote)
+                    }
+                }
+            }
+        }
+        .task { await loadStatus() }
+    }
+
+    private func loadStatus() async {
+        do {
+            let r = try await WSAPI.shared.get("status")
+            hasAccount = r["has_account"].bool
+            creating = !(hasAccount ?? true)
+        } catch {
+            hasAccount = true
+            err = wsErr(error)
+        }
+    }
+
+    private func go() async {
+        busy = true; err = ""
+        defer { busy = false }
+        let body: [String: Any] = ["username": user.trimmingCharacters(in: .whitespaces), "password": pass, "app": "owner-ios"]
+        do {
+            let r: J
+            if creating { r = try await WSAPI.shared.post("setup", body, asShopOwner: true) }
+            else { r = try await WSAPI.shared.post("login", body) }
+            let t = r["token"].string
+            guard !t.isEmpty else { err = errText(""); return }
+            WSToken.set(t)
+            Haptics.notify(.success)
+            onLogin()
+        } catch {
+            err = wsErr(error)
+            Haptics.notify(.error)
+        }
+    }
+}
+
+/// Wholesale home: what customers owe, this month, latest invoices, and the way to everything else.
+struct WSHome: View {
+    let onLogout: () -> Void
+    @Environment(Toaster.self) private var toaster
+    @State private var d: J = J(nil)
+    @State private var loaded = false
+    @State private var newInvoice = false
+    @State private var openInvoice: WSInvoiceRef?
+    @State private var askLogout = false
+
+    var body: some View {
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        Text("مستحق على الزباين").font(.subheadline.weight(.semibold)).foregroundStyle(Color.heroFG.opacity(0.8))
+                        Spacer()
+                        if d["overdue"].int > 0 { Tag(text: "\(d["overdue"].int) متأخرة", bg: Color.pop, fg: Color.popFG, icon: "clock.fill") }
+                    }
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(money(d["receivable"])).font(.system(size: 40, weight: .bold, design: .rounded)).monospacedDigit()
+                        Text("ر.ع").font(.headline).opacity(0.8)
+                    }
+                    .foregroundStyle(Color.heroFG)
+                    HStack(spacing: 8) {
+                        heroStat("فواتير الشهر", money(d["month_invoiced"]), "\(d["month_count"].int) فاتورة")
+                        heroStat("ربح الشهر", money(d["month_profit"]), "ر.ع")
+                        heroStat("تحصيل الشهر", money(d["month_collected"]), "ر.ع")
+                    }
+                }
+                .padding(18)
+                .background(Color.heroBG, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+
+                Button { newInvoice = true } label: {
+                    Label("فاتورة جديدة", systemImage: "plus.circle.fill").font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                }
+                .buttonStyle(.borderedProminent).tint(.accent2).foregroundStyle(Color.brand)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0)).listRowBackground(Color.clear)
+            }
+
+            Section {
+                NavigationLink { WSInvoicesView() } label: { navRow("doc.text.fill", .brand, "الفواتير", "كل الفواتير، وغير المدفوعة") }
+                NavigationLink { WSCustomersView() } label: { navRow("person.2.fill", .accent2, "الزباين", "الرصيد وكشف الحساب والدفعات") }
+                NavigationLink { WSInventoryView() } label: { navRow("shippingbox.fill", .good, "المخزون والشحنات", "الكمية الحالية، الشحنات، تعديل المخزون") }
+                NavigationLink { WSProductsView() } label: { navRow("tag.fill", .indigo, "الأصناف", "الأسعار والتكلفة وحد إعادة الطلب") }
+                NavigationLink { WSSettingsView() } label: { navRow("gearshape.fill", .gray, "الإعدادات", "بيانات الشركة والبنك وترقيم الفواتير") }
+            }
+
+            if !d["low_stock"].array.isEmpty {
+                Section {
+                    ForEach(d["low_stock"].array, id: \.self) { p in
+                        HStack {
+                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.accent2)
+                            Text(p["name"].string).font(.subheadline.weight(.semibold)).lineLimit(1)
+                            Spacer()
+                            Text("\(shortNumber(p["stock"].double)) \(p["unit"].string)").monospacedDigit().foregroundStyle(p["stock"].double <= 0 ? Color.bad : Color.accent2).bold()
+                        }
+                    }
+                } header: { Text("قرّب يخلص") } footer: { Text("الكمية وصلت حد إعادة الطلب أو أقل.") }
+            }
+
+            if !d["pending"].array.isEmpty {
+                Section {
+                    ForEach(d["pending"].array, id: \.self) { c in
+                        NavigationLink { WSCustomerDetail(customerId: c["customer_id"].int) } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(c["name"].string).font(.body.weight(.semibold)).lineLimit(1)
+                                    Text("\(c["count"].int) فاتورة · أقدم وحدة قبل \(c["days"].int) يوم").font(.caption).foregroundStyle(c["days"].int > 30 ? Color.bad : Color.secondary)
+                                }
+                                Spacer()
+                                Text("\(money(c["due"])) ر.ع").monospacedDigit().foregroundStyle(Color.ink).bold()
+                            }
+                        }
+                    }
+                } header: { Text("فلوس ما انقبضت") } footer: { Text("الأقدم أول.") }
+            }
+
+            Section {
+                if loaded && d["recent"].array.isEmpty {
+                    EmptyNote(text: "ما فيه فواتير للحين", icon: "doc.text").listRowBackground(Color.clear)
+                }
+                ForEach(d["recent"].array, id: \.self) { inv in
+                    Button { openInvoice = WSInvoiceRef(id: inv["id"].int) } label: { WSInvoiceRow(inv: inv) }.buttonStyle(.plain)
+                }
+            } header: {
+                HStack {
+                    Text("آخر الفواتير")
+                    Spacer()
+                    if !d["next_number"].string.isEmpty { Text("الجاية: \(d["next_number"].string)").environment(\.layoutDirection, .leftToRight) }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Menu {
+                    Button(role: .destructive) { askLogout = true } label: { Label("خروج من حساب الجملة", systemImage: "rectangle.portrait.and.arrow.right") }
+                } label: { Image(systemName: "ellipsis.circle") }
+            }
+        }
+        .refreshable { await load() }
+        .task { await load() }
+        .sheet(isPresented: $newInvoice) {
+            WSInvoiceEditor(existing: nil) { id in
+                toaster.show("انحفظت الفاتورة")
+                Task { @MainActor in await load(); try? await Task.sleep(for: .milliseconds(650)); openInvoice = WSInvoiceRef(id: id) }
+            }
+        }
+        .sheet(item: $openInvoice, onDismiss: { Task { await load() } }) { r in
+            NavigationStack { WSInvoiceDetail(invoiceId: r.id) }
+        }
+        .confirmationDialog("تطلع من حساب الجملة؟", isPresented: $askLogout, titleVisibility: .visible) {
+            Button("خروج", role: .destructive) {
+                Task {
+                    _ = try? await WSAPI.shared.post("logout")
+                    WSToken.set(nil)
+                    onLogout()
+                }
+            }
+            Button("إلغاء", role: .cancel) {}
+        }
+    }
+
+    private func load() async {
+        do { d = try await WSAPI.shared.get("dashboard"); loaded = true }
+        catch {
+            if (error as? APIError)?.code == "login_required" { onLogout(); return }
+            toaster.show(wsErr(error), ok: false)
+        }
+    }
+
+    private func heroStat(_ label: String, _ value: String, _ sub: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).font(.caption.weight(.semibold)).foregroundStyle(Color.heroFG.opacity(0.75))
+            Text(value).font(.headline).monospacedDigit().foregroundStyle(Color.heroFG).lineLimit(1).minimumScaleFactor(0.6)
+            Text(sub).font(.caption2).foregroundStyle(Color.heroFG.opacity(0.7))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Color.heroBG2, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func navRow(_ icon: String, _ tint: Color, _ title: String, _ sub: String) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: icon).font(.body.weight(.semibold)).foregroundStyle(.white)
+                .frame(width: 32, height: 32).background(tint, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.body.weight(.semibold))
+                Text(sub).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+struct WSInvoiceRef: Identifiable { let id: Int }
+
+/// One invoice in a list: number, customer, date, total and whether it's paid.
+struct WSInvoiceRow: View {
+    let inv: J
+    var body: some View {
+        let state = inv["state"].string
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(inv["number"].string).font(.headline).environment(\.layoutDirection, .leftToRight)
+                    Tag(text: wsStateText(state), bg: wsStateColor(state).opacity(0.16), fg: wsStateColor(state))
+                }
+                Text(inv["customer"].string).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                Text(wsDay(inv["issue_date"].string)).font(.caption).foregroundStyle(.tertiary)
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(money(inv["total"])).font(.headline).monospacedDigit().strikethrough(state == "void")
+                if state == "partial" || state == "unpaid" {
+                    Text("باقي \(money(inv["due"]))").font(.caption.weight(.semibold)).foregroundStyle(Color.accent2).monospacedDigit()
+                } else {
+                    Text("ر.ع").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(.vertical, 3)
+        .contentShape(Rectangle())
+    }
+}

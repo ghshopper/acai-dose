@@ -692,6 +692,14 @@ case 'import':   // the old wholesale system's data (its export shape): products
             }
             $n['invoices']++;
         }
+        $n['adjustments'] = 0;
+        foreach ((array)($in['adjustments'] ?? []) as $a) {   // stock corrections from the old system
+            $pid = $prod[clean($a['productCode'] ?? '', 30)] ?? 0; $d = round((float)($a['quantityChange'] ?? 0), 3);
+            if (!$pid || abs($d) < 0.0005) continue;
+            q('INSERT INTO ws_adjustments (product_id, qty_change, reason, adj_date, created_at) VALUES (?,?,?,?,?)',
+              [$pid, $d, clean($a['reason'] ?? 'Imported', 120), ws_date($a['date'] ?? date('Y-m-d')), now()]);
+            $n['adjustments']++;
+        }
         if ($maxNo >= (int)ws_setting('next_no', '1')) ws_set('next_no', (string)($maxNo + 1));
         db()->commit();
     } catch (Throwable $e) { if (db()->inTransaction()) db()->rollBack(); throw $e; }

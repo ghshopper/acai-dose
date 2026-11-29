@@ -14,54 +14,57 @@ struct WSInventoryView: View {
     var body: some View {
         List {
             Section {
-                Picker("", selection: $tab) {
-                    Text("المخزون").tag(0)
-                    Text("الشحنات").tag(1)
-                    Text("التعديلات").tag(2)
-                }
-                .pickerStyle(.segmented)
-                .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                WSSegment(options: [(0, "المخزون"), (1, "الشحنات"), (2, "التعديلات")], selection: $tab)
+                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
             }
-            if tab == 0 { stockSection }
-            if tab == 1 { purchasesSection }
-            if tab == 2 { adjustmentsSection }
+            if tab == 0 { stockSection.wsRows() }
+            if tab == 1 { purchasesSection.wsRows() }
+            if tab == 2 { adjustmentsSection.wsRows() }
         }
         .listStyle(.insetGrouped)
+        .wsListStyle()
         .navigationTitle("المخزون والشحنات")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button { newPurchase = true } label: { Label("شحنة جديدة", systemImage: "shippingbox") }
                     Button { adjusting = true } label: { Label("تعديل المخزون", systemImage: "plusminus") }
-                } label: { Image(systemName: "plus") }
+                } label: { Image(systemName: "plus.circle.fill").font(.title3) }
             }
         }
         .task { await load() }
         .refreshable { await load() }
-        .sheet(isPresented: $newPurchase) { WSPurchaseEditor(existing: nil, products: products) { toaster.show("انحفظت الشحنة"); Task { await load() } } }
+        .sheet(isPresented: $newPurchase) { WSPurchaseEditor(existing: nil, products: products, suppliers: suppliers) { toaster.show("انحفظت الشحنة"); Task { await load() } } }
         .sheet(item: Binding(get: { editPurchase.map { WSJItem(j: $0) } }, set: { editPurchase = $0?.j })) { it in
-            WSPurchaseEditor(existing: it.j, products: products) { toaster.show("انحفظت الشحنة"); Task { await load() } }
+            WSPurchaseEditor(existing: it.j, products: products, suppliers: suppliers) { toaster.show("انحفظت الشحنة"); Task { await load() } }
         }
         .sheet(isPresented: $adjusting) { WSAdjustSheet(products: products) { toaster.show("انعدّل المخزون"); Task { await load() } } }
+    }
+
+    private var suppliers: [String] {
+        var seen = Set<String>()
+        return purchases.map { $0["supplier"].string.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 
     private var stockSection: some View {
         Section {
             ForEach(products.filter { $0["active"].bool }, id: \.self) { p in
                 HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 6) {
                         Text(p["name"].string).font(.subheadline.weight(.semibold)).lineLimit(2)
-                        Text("\(p["code"].string) · حد الطلب \(shortNumber(p["reorder_point"].double)) · التكلفة \(money(p["cost"]))")
-                            .font(.caption).foregroundStyle(.secondary)
+                        Text("حد الطلب \(shortNumber(p["reorder_point"].double)) · التكلفة \(money(p["cost"]))")
+                            .font(.caption).foregroundStyle(Color.wsSub).monospacedDigit()
+                        let top = max(p["reorder_point"].double * 3, p["stock"].double, 1)
+                        ThinBar(value: max(0, p["stock"].double) / top, color: wsStockColor(p), track: Color.wsField, height: 5)
                     }
-                    Spacer()
+                    Spacer(minLength: 14)
                     VStack(alignment: .trailing, spacing: 1) {
-                        Text(shortNumber(p["stock"].double)).font(.title3.bold()).monospacedDigit()
-                            .foregroundStyle(p["stock"].double <= 0 ? Color.bad : (p["low"].bool ? Color.accent2 : Color.good))
-                        Text(p["unit"].string).font(.caption2).foregroundStyle(.secondary)
+                        Text(shortNumber(p["stock"].double)).font(.system(.title3, design: .rounded).weight(.bold)).monospacedDigit()
+                            .foregroundStyle(wsStockColor(p))
+                        Text(p["unit"].string).font(.caption2).foregroundStyle(Color.wsSub)
                     }
                 }
-                .padding(.vertical, 2)
+                .padding(.vertical, 4)
             }
         } footer: {
             let value = products.filter { $0["active"].bool }.reduce(0.0) { $0 + max(0, $1["stock"].double) * $1["cost"].double }
@@ -78,19 +81,19 @@ struct WSInventoryView: View {
                         HStack {
                             Text(b["number"].string).font(.headline).environment(\.layoutDirection, .leftToRight)
                             Tag(text: wsPurchaseStateText(b["status"].string),
-                                bg: (b["status"].string == "received" ? Color.good : Color.accent2).opacity(0.16),
-                                fg: b["status"].string == "received" ? Color.good : Color.accent2)
+                                bg: (b["status"].string == "received" ? Color.wsGood : Color.wsWarn).opacity(0.16),
+                                fg: b["status"].string == "received" ? Color.wsGood : Color.wsWarn)
                             Spacer()
-                            Text(wsDay(b["purchase_date"].string)).font(.caption).foregroundStyle(.secondary)
+                            Text(wsDay(b["purchase_date"].string)).font(.caption).foregroundStyle(Color.wsSub)
                         }
                         Text(b["product"].string).font(.subheadline).lineLimit(1)
                         HStack {
                             Text("\(shortNumber(b["qty"].double)) · باقي \(shortNumber(b["remaining"].double))").font(.caption.weight(.semibold))
                             Spacer()
-                            Text("الكلفة \(money(b["landed_cost"])) للحبة · \(money(b["total_cost"])) ر.ع").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                            Text("الكلفة \(money(b["landed_cost"])) للحبة · \(money(b["total_cost"])) ر.ع").font(.caption).foregroundStyle(Color.wsSub).monospacedDigit()
                         }
                         if b["qty"].double > 0 {
-                            ThinBar(value: b["sold"].double / b["qty"].double, color: .brand)
+                            ThinBar(value: b["sold"].double / b["qty"].double, color: .wsPri, track: Color.wsField)
                         }
                     }
                     .padding(.vertical, 2)
@@ -113,11 +116,11 @@ struct WSInventoryView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(a["product"].string).font(.subheadline.weight(.semibold)).lineLimit(1)
-                        Text("\(a["reason"].string) · \(wsDay(a["adj_date"].string))").font(.caption).foregroundStyle(.secondary)
+                        Text("\(a["reason"].string) · \(wsDay(a["adj_date"].string))").font(.caption).foregroundStyle(Color.wsSub)
                     }
                     Spacer()
                     let d = a["qty_change"].double
-                    Text((d > 0 ? "+" : "") + shortNumber(d)).font(.headline).monospacedDigit().foregroundStyle(d > 0 ? Color.good : Color.bad)
+                    Text((d > 0 ? "+" : "") + shortNumber(d)).font(.headline).monospacedDigit().foregroundStyle(d > 0 ? Color.wsGood : Color.wsBad)
                         .environment(\.layoutDirection, .leftToRight)
                 }
                 .swipeActions {
@@ -157,6 +160,7 @@ struct WSJItem: Identifiable {
 struct WSPurchaseEditor: View {
     let existing: J?
     let products: [J]
+    var suppliers: [String] = []
     let onDone: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var productId = 0
@@ -170,67 +174,192 @@ struct WSPurchaseEditor: View {
     @State private var busy = false
     @State private var err = ""
 
-    private var total: Double { (wsNumber(qty) ?? 0) * (wsNumber(unitCost) ?? 0) + (wsNumber(shipping) ?? 0) }
+    private var q: Double { wsNumber(qty) ?? 0 }
+    private var total: Double { q * (wsNumber(unitCost) ?? 0) + (wsNumber(shipping) ?? 0) }
+    private var landed: Double { q > 0 ? total / q : 0 }
+    private var product: J? { products.first { $0["id"].int == productId } }
+    private let steps = [("pending", "مطلوبة"), ("transit", "في الطريق"), ("received", "وصلت")]
 
     var body: some View {
-        FormSheet(title: existing == nil ? "شحنة جديدة" : "عدّل \(existing?["number"].string ?? "")", busy: busy, err: err,
-                  canSave: productId > 0 && (wsNumber(qty) ?? 0) > 0, onSave: { Task { await save() } }) {
-            Section {
-                Picker("الصنف", selection: $productId) {
-                    Text("اختار…").tag(0)
-                    ForEach(products, id: \.self) { p in Text(p["name"].string).tag(p["id"].int) }
-                }
-                DatePicker("التاريخ", selection: $date, displayedComponents: .date)
-                Picker("الحالة", selection: $status) {
-                    Text("مطلوبة").tag("pending"); Text("في الطريق").tag("transit"); Text("وصلت").tag("received")
-                }
-                .pickerStyle(.segmented)
-            }
-            Section {
-                field("الكمية", $qty, "")
-                field("سعر الحبة", $unitCost, "ر.ع")
-                field("تكلفة الشحن (كاملة)", $shipping, "ر.ع")
-                HStack {
-                    Text("المجموع").font(.headline)
-                    Spacer()
-                    Text("\(money(total)) ر.ع").monospacedDigit().bold()
-                }
-                if (wsNumber(qty) ?? 0) > 0 {
-                    HStack {
-                        Text("الكلفة للحبة مع الشحن").foregroundStyle(.secondary)
-                        Spacer()
-                        Text(money(total / (wsNumber(qty) ?? 1))).monospacedDigit()
+        VStack(spacing: 0) {
+            WSSheetHeader(title: existing == nil ? "شحنة جديدة" : "عدّل الشحنة", sub: existing?["number"].string ?? "", onCancel: { dismiss() })
+            ScrollView {
+                VStack(spacing: 14) {
+                    WSCaption("الصنف")
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                        ForEach(products.filter { $0["active"].bool || $0["id"].int == productId }, id: \.self) { p in
+                            let on = p["id"].int == productId
+                            Button { Haptics.tap(); productId = p["id"].int } label: {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(p["name"].string).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    HStack(spacing: 4) {
+                                        Text("عندك").foregroundStyle(Color.wsSub)
+                                        Text(shortNumber(p["stock"].double)).monospacedDigit().fontWeight(.semibold).foregroundStyle(wsStockColor(p))
+                                    }
+                                    .font(.caption)
+                                }
+                                .padding(12)
+                                .frame(maxWidth: .infinity, minHeight: 74, alignment: .topLeading)
+                                .background(on ? Color.wsPriSoft : Color.wsCard, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(on ? Color.wsPri : .clear, lineWidth: 1.5))
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
+
+                    statusCard
+
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                        WSNumberTile(title: "الكمية", value: $qty, unit: product?["unit"].string ?? "حبة")
+                        WSNumberTile(title: "سعر الحبة", value: $unitCost, unit: "ر.ع")
+                    }
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("تكلفة الشحن (كاملة)").font(.caption).foregroundStyle(Color.wsSub)
+                            Text("جمارك، نقل، تخليص").font(.caption2).foregroundStyle(Color.wsSub)
+                        }
+                        Spacer()
+                        TextField("0", text: $shipping).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                            .font(.system(size: 22, weight: .bold, design: .rounded)).monospacedDigit()
+                    }
+                    .wsCard(14, radius: 20)
+
+                    heroCard
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("المورد").font(.footnote).foregroundStyle(Color.wsSub)
+                        TextField("اسم المورد", text: $supplier).wsWell()
+                        let others = suppliers.filter { $0 != supplier }.prefix(4)
+                        if !others.isEmpty {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 6) {
+                                    Text("قبل:").font(.caption).foregroundStyle(Color.wsSub)
+                                    ForEach(Array(others), id: \.self) { name in WSChip(text: name) { supplier = name } }
+                                }
+                            }
+                        }
+                        Rectangle().fill(Color.wsLine).frame(height: 1)
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("التاريخ").font(.caption2).foregroundStyle(Color.wsSub)
+                                DatePicker("", selection: $date, displayedComponents: .date).labelsHidden()
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("مرجع المورد").font(.caption2).foregroundStyle(Color.wsSub)
+                                TextField("اختياري", text: $ref).padding(.horizontal, 10).frame(height: 34)
+                                    .background(Color.wsField, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    .wsCard()
+
+                    if !err.isEmpty { Text(err).font(.subheadline.weight(.semibold)).foregroundStyle(Color.wsBad) }
                 }
+                .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 24)
             }
-            Section {
-                TextField("المورد", text: $supplier)
-                TextField("رقم مرجع المورد (اختياري)", text: $ref)
+            .scrollDismissesKeyboard(.interactively)
+            WSBottomBar {
+                WSMainButton(title: q > 0 ? "احفظ الشحنة · \(shortNumber(q)) \(product?["unit"].string ?? "حبة")" : "احفظ الشحنة",
+                             busy: busy, enabled: productId > 0 && q > 0) { Task { await save() } }
             }
         }
+        .background(Color.wsBG.ignoresSafeArea())
+        .foregroundStyle(Color.wsText)
+        .tint(.wsPri)
+        .presentationDragIndicator(.visible)
+        .wsKeyboardDone()
         .onAppear {
-            guard let e = existing else { return }
+            guard let e = existing else {
+                if productId == 0, let first = products.first(where: { $0["active"].bool }) { productId = first["id"].int }
+                if supplier.isEmpty, let last = suppliers.first { supplier = last }
+                return
+            }
             productId = e["product_id"].int; date = wsDate(e["purchase_date"].string) ?? .now
             qty = shortNumber(e["qty"].double); unitCost = shortNumber(e["unit_cost"].double); shipping = shortNumber(e["shipping"].double)
             supplier = e["supplier"].string; ref = e["supplier_ref"].string; status = e["status"].string
         }
     }
 
-    private func field(_ title: String, _ value: Binding<String>, _ unit: String) -> some View {
-        HStack {
-            Text(title).foregroundStyle(.secondary)
-            TextField("0", text: value).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
-            if !unit.isEmpty { Text(unit).foregroundStyle(.secondary) }
+    private var statusCard: some View {
+        let idx = steps.firstIndex { $0.0 == status } ?? 2
+        return VStack(spacing: 10) {
+            HStack(spacing: 0) {
+                ForEach(steps.indices, id: \.self) { i in
+                    if i > 0 {
+                        Capsule().fill(i <= idx ? Color.wsPri : Color.wsField).frame(height: 3).padding(.bottom, 22)
+                    }
+                    Button { Haptics.tap(); withAnimation(.snappy(duration: 0.2)) { status = steps[i].0 } } label: {
+                        VStack(spacing: 6) {
+                            ZStack {
+                                Circle().fill(i == idx ? (i == 2 ? Color.wsAcc : Color.wsPri) : (i < idx ? Color.wsPri : Color.wsField))
+                                let icon = i == idx ? (i == 2 ? "shippingbox.fill" : (i == 1 ? "truck.box.fill" : "doc.text.fill")) : (i < idx ? "checkmark" : "")
+                                if !icon.isEmpty {
+                                    Image(systemName: icon).font(.caption.weight(.bold))
+                                        .foregroundStyle(i == idx && i == 2 ? Color.wsOnAcc : Color.wsPriText)
+                                }
+                            }
+                            .frame(width: i == idx ? 34 : 30, height: i == idx ? 34 : 30)
+                            Text(steps[i].1).font(.caption.weight(i == idx ? .semibold : .regular)).foregroundStyle(i == idx ? Color.wsText : Color.wsSub)
+                        }
+                        .frame(width: 70)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            Text(status == "received" ? "تنضاف للمخزون، وتكلفتها تصير تكلفة الصنف" : "ما تنضاف للمخزون إلا لما تختار «وصلت»")
+                .font(.caption).foregroundStyle(Color.wsSub).multilineTextAlignment(.center)
         }
+        .wsCard(16)
+    }
+
+    private var heroCard: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("الكلفة الحقيقية للحبة مع الشحن").font(.subheadline).opacity(0.8)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(money(landed)).font(.system(size: 34, weight: .bold, design: .rounded)).monospacedDigit()
+                Text("ر.ع").font(.subheadline).opacity(0.8)
+            }
+            HStack(spacing: 10) {
+                heroChip("مجموع الشحنة", money(total))
+                if let p = product, status == "received", q > 0 {
+                    heroChip("تكلفة الصنف", "\(money(p["cost"])) ← \(money(landed))")
+                } else {
+                    heroChip("الشحن للحبة", q > 0 ? money((wsNumber(shipping) ?? 0) / q) : "—")
+                }
+            }
+            .padding(.top, 8)
+        }
+        .foregroundStyle(Color.wsHeroText)
+        .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            ZStack(alignment: .topLeading) {
+                Color.wsHero
+                Circle().fill(Color.wsHero2).frame(width: 160, height: 160).offset(x: -50, y: -60)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        )
+    }
+
+    private func heroChip(_ t: String, _ v: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(t).font(.caption2).opacity(0.75)
+            Text(v).font(.subheadline.weight(.bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 11).padding(.vertical, 9)
+        .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private func save() async {
         busy = true; err = ""
-        var body: [String: Any] = ["product_id": productId, "purchase_date": ymd(date), "qty": wsNumber(qty) ?? 0, "unit_cost": wsNumber(unitCost) ?? 0,
+        var body: [String: Any] = ["product_id": productId, "purchase_date": ymd(date), "qty": q, "unit_cost": wsNumber(unitCost) ?? 0,
                                    "shipping": wsNumber(shipping) ?? 0, "supplier": supplier.trimmingCharacters(in: .whitespaces),
                                    "supplier_ref": ref.trimmingCharacters(in: .whitespaces), "status": status]
         if let e = existing { body["id"] = e["id"].int; body["batch_month"] = e["batch_month"].string }
-        do { try await WSAPI.shared.post("purchase_save", body); onDone(); dismiss() }
+        do { try await WSAPI.shared.post("purchase_save", body); Haptics.notify(.success); onDone(); dismiss() }
         catch { err = wsErr(error); busy = false }
     }
 }
@@ -248,7 +377,7 @@ struct WSAdjustSheet: View {
     @State private var err = ""
 
     var body: some View {
-        FormSheet(title: "تعديل المخزون", busy: busy, err: err,
+        WSFormSheet(title: "تعديل المخزون", busy: busy, err: err,
                   canSave: productId > 0 && (wsNumber(qty) ?? 0) > 0 && !reason.trimmingCharacters(in: .whitespaces).isEmpty, onSave: { Task { await save() } }) {
             Section {
                 Picker("الصنف", selection: $productId) {
@@ -258,11 +387,7 @@ struct WSAdjustSheet: View {
                 if let p = products.first(where: { $0["id"].int == productId }) {
                     HStack { Text("في النظام الحين").foregroundStyle(.secondary); Spacer(); Text("\(shortNumber(p["stock"].double)) \(p["unit"].string)").monospacedDigit() }
                 }
-                Picker("", selection: $add) {
-                    Text("نقص").tag(false)
-                    Text("زيادة").tag(true)
-                }
-                .pickerStyle(.segmented)
+                WSSegment(options: [(false, "نقص −"), (true, "زيادة +")], selection: $add)
                 TextField("الكمية", text: $qty).keyboardType(.decimalPad)
                 TextField("السبب (تالف، جرد، عينة…)", text: $reason)
             }
@@ -296,19 +421,25 @@ struct WSProductsView: View {
                                 Text(p["name"].string).font(.body.weight(.semibold)).lineLimit(2)
                                 if !p["active"].bool { Tag(text: "موقف", bg: Color.gray.opacity(0.2), fg: .gray) }
                             }
-                            Text("\(p["code"].string) · \(p["unit"].string) · التكلفة \(money(p["cost"]))").font(.caption).foregroundStyle(.secondary)
+                            Text("\(p["code"].string) · \(p["unit"].string) · التكلفة \(money(p["cost"]))").font(.caption).foregroundStyle(Color.wsSub)
                         }
                         Spacer()
-                        Text(money(p["price"])).font(.headline).monospacedDigit().foregroundStyle(Color.ink)
+                        VStack(alignment: .trailing, spacing: 1) {
+                            Text(money(p["price"])).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Color.wsPri)
+                            let margin = p["price"].double - p["cost"].double
+                            if p["cost"].double > 0 { Text("ربح \(money(margin))").font(.caption2).monospacedDigit().foregroundStyle(margin >= 0 ? Color.wsGood : Color.wsBad) }
+                        }
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
+            .wsRows()
         }
         .listStyle(.insetGrouped)
+        .wsListStyle()
         .navigationTitle("الأصناف")
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { adding = true } label: { Image(systemName: "plus") } } }
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { adding = true } label: { Image(systemName: "plus.circle.fill").font(.title3) } } }
         .task { await load() }
         .refreshable { await load() }
         .sheet(isPresented: $adding) { WSProductEditor(existing: nil) { toaster.show("انحفظ الصنف"); Task { await load() } } }
@@ -339,7 +470,7 @@ struct WSProductEditor: View {
     @State private var err = ""
 
     var body: some View {
-        FormSheet(title: existing == nil ? "صنف جديد" : "عدّل الصنف", busy: busy, err: err, canSave: !name.trimmingCharacters(in: .whitespaces).isEmpty, onSave: { Task { await save() } }) {
+        WSFormSheet(title: existing == nil ? "صنف جديد" : "عدّل الصنف", busy: busy, err: err, canSave: !name.trimmingCharacters(in: .whitespaces).isEmpty, onSave: { Task { await save() } }) {
             Section {
                 TextField("اسم الصنف (يطلع في الفاتورة)", text: $name)
                 TextField("الكود (مثل AC-001)", text: $code).textInputAutocapitalization(.characters).environment(\.layoutDirection, .leftToRight)
@@ -408,26 +539,27 @@ struct WSSettingsView: View {
                         ForEach(g.1.indices, id: \.self) { fi in
                             let f = g.1[fi]
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(f.1).font(.caption).foregroundStyle(.secondary)
+                                Text(f.1).font(.caption).foregroundStyle(Color.wsSub)
                                 TextField(f.1, text: Binding(get: { s[f.0] ?? "" }, set: { s[f.0] = $0 }))
                                     .keyboardType(["next_no", "due_days"].contains(f.0) ? .numberPad : .default)
                                     .disabled(!isAdmin)
                             }
                         }
                     }
+                    .wsRows()
                 }
                 if isAdmin {
                     Section {
-                        Button { Task { await save() } } label: {
-                            HStack { Spacer(); if busy { ProgressView() } else { Text("احفظ").bold() }; Spacer() }
-                        }
-                        .disabled(busy)
+                        WSMainButton(title: "احفظ", busy: busy) { Task { await save() } }
+                            .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
                     } footer: { Text("رقم الفاتورة الجاية لازم يكون أكبر من آخر رقم مستخدم.") }
                 } else {
-                    Section { Text("صاحب المحل بس يقدر يغير الإعدادات.").foregroundStyle(.secondary) }
+                    Section { Text("صاحب المحل بس يقدر يغير الإعدادات.").foregroundStyle(Color.wsSub) }.wsRows()
                 }
             }
         }
+        .wsListStyle()
+        .wsKeyboardDone()
         .navigationTitle("إعدادات الجملة")
         .task { await load() }
     }
@@ -468,11 +600,11 @@ struct WSUsersView: View {
                     Button { edit = u } label: {
                         HStack {
                             Image(systemName: u["role"].string == "admin" ? "crown.fill" : "person.fill")
-                                .foregroundStyle(u["role"].string == "admin" ? Color.accent2 : Color.ink)
-                                .frame(width: 28)
+                                .foregroundStyle(u["role"].string == "admin" ? Color.wsAcc : Color.wsPri)
+                                .frame(width: 38, height: 38).background(Color.wsPriSoft, in: Circle())
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(u["username"].string).font(.body.weight(.semibold)).environment(\.layoutDirection, .leftToRight)
-                                Text(u["role"].string == "admin" ? "صاحب المحل (كل شي)" : "موظف الجملة").font(.caption).foregroundStyle(.secondary)
+                                Text(u["role"].string == "admin" ? "صاحب المحل (كل شي)" : "موظف الجملة").font(.caption).foregroundStyle(Color.wsSub)
                             }
                             Spacer()
                             if u["id"].int == me { Tag(text: "أنت") }
@@ -485,8 +617,10 @@ struct WSUsersView: View {
             } footer: {
                 Text("الموظف يفتح تطبيق أساي دوز، ويختار «الجملة» فوق في صفحة الدخول، ويدخل باسمه وكلمة سره. أو من الموقع order.acaiee.com/wholesale. ما يقدر يشوف مبيعات المحلات ولا يغير الإعدادات.")
             }
+            .wsRows()
         }
         .listStyle(.insetGrouped)
+        .wsListStyle()
         .navigationTitle("حسابات الموظفين")
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { adding = true } label: { Image(systemName: "person.badge.plus") } } }
         .task { await load() }
@@ -524,7 +658,7 @@ struct WSUserEditor: View {
     }
 
     var body: some View {
-        FormSheet(title: existing == nil ? "حساب موظف جديد" : "عدّل الحساب", busy: busy, err: err, canSave: canSave, onSave: { Task { await save() } }) {
+        WSFormSheet(title: existing == nil ? "حساب موظف جديد" : "عدّل الحساب", busy: busy, err: err, canSave: canSave, onSave: { Task { await save() } }) {
             Section {
                 TextField("اسم المستخدم (إنجليزي)", text: $username)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()

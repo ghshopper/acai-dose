@@ -56,10 +56,10 @@ struct WSLoginView: View {
                 VStack(spacing: 10) {
                     Image(systemName: "shippingbox.and.arrow.backward.fill")
                         .font(.system(size: 34, weight: .semibold)).foregroundStyle(Color.cream)
-                        .frame(width: 76, height: 76).background(Color.brand, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .frame(width: 76, height: 76).background(Color.wsHero, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                     Text("الجملة").font(.title2.bold())
                     Text("حساب الجملة منفصل، وما يشوف مبيعات أساي دوز ولا كرك دوز")
-                        .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        .font(.subheadline).foregroundStyle(Color.wsSub).multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 8)
                 .listRowBackground(Color.clear)
@@ -73,21 +73,22 @@ struct WSLoginView: View {
             } header: { Text("دخول الجملة") } footer: {
                 Text("اسم المستخدم وكلمة السر يعطيك إياها صاحب المحل.")
             }
+            .wsRows()
             if !err.isEmpty {
-                Section { Text(err).foregroundStyle(Color.bad).font(.subheadline.weight(.semibold)) }
+                Section { Text(err).foregroundStyle(Color.wsBad).font(.subheadline.weight(.semibold)) }.wsRows()
             }
             Section {
-                Button { Task { await go() } } label: {
-                    HStack { Spacer(); if busy { ProgressView() } else { Text("دخول").bold() }; Spacer() }
-                }
-                .disabled(busy || user.trimmingCharacters(in: .whitespaces).isEmpty || pass.isEmpty)
+                WSMainButton(title: "دخول", busy: busy, enabled: !user.trimmingCharacters(in: .whitespaces).isEmpty && !pass.isEmpty) { Task { await go() } }
+                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
             }
             if standalone, let onExit {
                 Section {
                     Button { onExit() } label: { Label("دخول المحلات (صاحب المحل)", systemImage: "building.2") }
                 }
+                .wsRows()
             }
         }
+        .wsListStyle()
     }
 
     private func go() async {
@@ -107,6 +108,9 @@ struct WSLoginView: View {
     }
 }
 
+/// Where the home tiles go.
+enum WSDest: String, Identifiable { case invoices, customers, stock, products, settings, users; var id: String { rawValue } }
+
 /// Wholesale home: what customers owe, this month, latest invoices, and the way to everything else.
 struct WSHome: View {
     var standalone = false
@@ -118,79 +122,64 @@ struct WSHome: View {
     @State private var newInvoice = false
     @State private var openInvoice: WSInvoiceRef?
     @State private var askLogout = false
+    @State private var go: WSDest?
+    @State private var goCustomer: WSInvoiceRef?
+
+    private var isAdmin: Bool { d["me"]["role"].string == "admin" }
 
     var body: some View {
         List {
             Section {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack {
-                        Text("مستحق على الزباين").font(.subheadline.weight(.semibold)).foregroundStyle(Color.heroFG.opacity(0.8))
-                        Spacer()
-                        if d["overdue"].int > 0 { Tag(text: "\(d["overdue"].int) متأخرة", bg: Color.pop, fg: Color.popFG, icon: "clock.fill") }
-                    }
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(money(d["receivable"])).font(.system(size: 40, weight: .bold, design: .rounded)).monospacedDigit()
-                        Text("ر.ع").font(.headline).opacity(0.8)
-                    }
-                    .foregroundStyle(Color.heroFG)
-                    HStack(spacing: 8) {
-                        heroStat("فواتير الشهر", money(d["month_invoiced"]), "\(d["month_count"].int) فاتورة")
-                        heroStat("ربح الشهر", money(d["month_profit"]), "ر.ع")
-                        heroStat("تحصيل الشهر", money(d["month_collected"]), "ر.ع")
-                    }
+                hero.listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                WSMainButton(title: "＋  فاتورة جديدة") { newInvoice = true }
+                    .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0)).listRowBackground(Color.clear)
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                    tile(.invoices, "doc.text.fill", "الفواتير", "\(d["month_count"].int) هالشهر")
+                    tile(.customers, "person.2.fill", "الزباين", d["pending"].array.isEmpty ? "الرصيد والكشف" : "\(d["pending"].array.count) عليهم")
+                    tile(.stock, "shippingbox.fill", "المخزون والشحنات", d["low_stock"].array.isEmpty ? "كله تمام" : "\(d["low_stock"].array.count) قرّب يخلص", warn: !d["low_stock"].array.isEmpty)
+                    tile(.products, "tag.fill", "الأصناف", "الأسعار والتكلفة")
+                    tile(.settings, "gearshape.fill", "الإعدادات", "الشركة والبنك")
+                    if isAdmin { tile(.users, "person.badge.key.fill", "حسابات الموظفين", "دخول الجملة") }
                 }
-                .padding(18)
-                .background(Color.heroBG, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
-
-                Button { newInvoice = true } label: {
-                    Label("فاتورة جديدة", systemImage: "plus.circle.fill").font(.headline)
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                }
-                .buttonStyle(.borderedProminent).tint(.accent2).foregroundStyle(Color.brand)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0)).listRowBackground(Color.clear)
-            }
-
-            Section {
-                NavigationLink { WSInvoicesView() } label: { navRow("doc.text.fill", .brand, "الفواتير", "كل الفواتير، وغير المدفوعة") }
-                NavigationLink { WSCustomersView() } label: { navRow("person.2.fill", .accent2, "الزباين", "الرصيد وكشف الحساب والدفعات") }
-                NavigationLink { WSInventoryView() } label: { navRow("shippingbox.fill", .good, "المخزون والشحنات", "الكمية الحالية، الشحنات، تعديل المخزون") }
-                NavigationLink { WSProductsView() } label: { navRow("tag.fill", .indigo, "الأصناف", "الأسعار والتكلفة وحد إعادة الطلب") }
-                NavigationLink { WSSettingsView(isAdmin: d["me"]["role"].string == "admin") } label: { navRow("gearshape.fill", .gray, "الإعدادات", "بيانات الشركة والبنك والترقيم") }
-                if d["me"]["role"].string == "admin" {
-                    NavigationLink { WSUsersView() } label: { navRow("person.badge.key.fill", .brand, "حسابات الموظفين", "دخول خاص بالجملة، ما يشوف المحلات") }
-                }
             }
 
             if !d["low_stock"].array.isEmpty {
                 Section {
                     ForEach(d["low_stock"].array, id: \.self) { p in
-                        HStack {
-                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.accent2)
+                        HStack(spacing: 10) {
+                            Image(systemName: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(Color.wsWarn)
+                                .frame(width: 28, height: 28).background(Color.wsWarn.opacity(0.14), in: Circle())
                             Text(p["name"].string).font(.subheadline.weight(.semibold)).lineLimit(1)
                             Spacer()
-                            Text("\(shortNumber(p["stock"].double)) \(p["unit"].string)").monospacedDigit().foregroundStyle(p["stock"].double <= 0 ? Color.bad : Color.accent2).bold()
+                            Text("\(shortNumber(p["stock"].double)) \(p["unit"].string)").font(.subheadline.weight(.bold)).monospacedDigit()
+                                .foregroundStyle(p["stock"].double <= 0 ? Color.wsBad : Color.wsWarn)
                         }
                     }
-                } header: { Text("قرّب يخلص") } footer: { Text("الكمية وصلت حد إعادة الطلب أو أقل.") }
+                } header: { Text("قرّب يخلص") }
+                .wsRows()
             }
 
             if !d["pending"].array.isEmpty {
                 Section {
                     ForEach(d["pending"].array, id: \.self) { c in
-                        NavigationLink { WSCustomerDetail(customerId: c["customer_id"].int) } label: {
-                            HStack {
+                        Button { goCustomer = WSInvoiceRef(id: c["customer_id"].int) } label: {
+                            HStack(spacing: 12) {
+                                WSAvatar(name: c["name"].string, size: 36)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(c["name"].string).font(.body.weight(.semibold)).lineLimit(1)
-                                    Text("\(c["count"].int) فاتورة · أقدم وحدة قبل \(c["days"].int) يوم").font(.caption).foregroundStyle(c["days"].int > 30 ? Color.bad : Color.secondary)
+                                    Text(c["name"].string).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                    Text("\(c["count"].int) فاتورة · أقدم وحدة قبل \(c["days"].int) يوم").font(.caption)
+                                        .foregroundStyle(c["days"].int > 30 ? Color.wsBad : Color.wsSub)
                                 }
                                 Spacer()
-                                Text("\(money(c["due"])) ر.ع").monospacedDigit().foregroundStyle(Color.ink).bold()
+                                Text(money(c["due"])).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Color.wsWarn)
                             }
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
                     }
-                } header: { Text("فلوس ما انقبضت") } footer: { Text("الأقدم أول.") }
+                } header: { Text("فلوس ما انقبضت · الأقدم أول") }
+                .wsRows()
             }
 
             Section {
@@ -207,8 +196,22 @@ struct WSHome: View {
                     if !d["next_number"].string.isEmpty { Text("الجاية: \(d["next_number"].string)").environment(\.layoutDirection, .leftToRight) }
                 }
             }
+            .wsRows()
         }
         .listStyle(.insetGrouped)
+        .wsListStyle()
+        .toolbarBackground(Color.wsBG, for: .navigationBar)
+        .navigationDestination(item: $go) { dest in
+            switch dest {
+            case .invoices: WSInvoicesView()
+            case .customers: WSCustomersView()
+            case .stock: WSInventoryView()
+            case .products: WSProductsView()
+            case .settings: WSSettingsView(isAdmin: isAdmin)
+            case .users: WSUsersView()
+            }
+        }
+        .navigationDestination(item: $goCustomer) { r in WSCustomerDetail(customerId: r.id) }
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Menu {
@@ -221,13 +224,13 @@ struct WSHome: View {
         .refreshable { await load() }
         .task { await load() }
         .sheet(isPresented: $newInvoice) {
-            WSInvoiceEditor(existing: nil) { id in
+            WSInvoiceEditor(existing: nil) { id, share in
                 toaster.show("انحفظت الفاتورة")
-                Task { @MainActor in await load(); try? await Task.sleep(for: .milliseconds(650)); openInvoice = WSInvoiceRef(id: id) }
+                Task { @MainActor in await load(); try? await Task.sleep(for: .milliseconds(650)); openInvoice = WSInvoiceRef(id: id, share: share) }
             }
         }
         .sheet(item: $openInvoice, onDismiss: { Task { await load() } }) { r in
-            NavigationStack { WSInvoiceDetail(invoiceId: r.id) }
+            NavigationStack { WSInvoiceDetail(invoiceId: r.id, autoShare: r.share) }
         }
         .confirmationDialog("تطلع من حساب الجملة؟", isPresented: $askLogout, titleVisibility: .visible) {
             Button("خروج", role: .destructive) {
@@ -241,6 +244,37 @@ struct WSHome: View {
         }
     }
 
+    private var hero: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("مستحق على الزباين").font(.subheadline.weight(.semibold)).foregroundStyle(Color.wsHeroText.opacity(0.8))
+                Spacer()
+                if d["overdue"].int > 0 {
+                    Label("\(d["overdue"].int) متأخرة", systemImage: "clock.fill").font(.caption.weight(.bold))
+                        .padding(.horizontal, 10).padding(.vertical, 4).foregroundStyle(Color.wsOnAcc).background(Color.wsAcc, in: Capsule())
+                }
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(money(d["receivable"])).font(.system(size: 40, weight: .bold, design: .rounded)).monospacedDigit()
+                Text("ر.ع").font(.headline).opacity(0.8)
+            }
+            .foregroundStyle(Color.wsHeroText)
+            HStack(spacing: 8) {
+                heroStat("فواتير الشهر", money(d["month_invoiced"]))
+                heroStat("ربح الشهر", money(d["month_profit"]))
+                heroStat("تحصيل الشهر", money(d["month_collected"]))
+            }
+        }
+        .padding(18)
+        .background(
+            ZStack(alignment: .topLeading) {
+                Color.wsHero
+                Circle().fill(Color.wsHero2).frame(width: 190, height: 190).offset(x: -60, y: -80)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        )
+    }
+
     private func load() async {
         do { d = try await WSAPI.shared.get("dashboard"); loaded = true }
         catch {
@@ -249,31 +283,35 @@ struct WSHome: View {
         }
     }
 
-    private func heroStat(_ label: String, _ value: String, _ sub: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.caption.weight(.semibold)).foregroundStyle(Color.heroFG.opacity(0.75))
-            Text(value).font(.headline).monospacedDigit().foregroundStyle(Color.heroFG).lineLimit(1).minimumScaleFactor(0.6)
-            Text(sub).font(.caption2).foregroundStyle(Color.heroFG.opacity(0.7))
+    private func heroStat(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label).font(.caption2.weight(.semibold)).foregroundStyle(Color.wsHeroText.opacity(0.75))
+            Text(value).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Color.wsHeroText).lineLimit(1).minimumScaleFactor(0.6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(Color.heroBG2, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(11)
+        .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
     }
 
-    private func navRow(_ icon: String, _ tint: Color, _ title: String, _ sub: String) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: icon).font(.body.weight(.semibold)).foregroundStyle(.white)
-                .frame(width: 32, height: 32).background(tint, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.body.weight(.semibold))
-                Text(sub).font(.caption).foregroundStyle(.secondary)
+    private func tile(_ dest: WSDest, _ icon: String, _ title: String, _ sub: String, warn: Bool = false) -> some View {
+        Button { go = dest } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                Image(systemName: icon).font(.body.weight(.semibold)).foregroundStyle(Color.wsPri)
+                    .frame(width: 38, height: 38).background(Color.wsPriSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.wsText).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(sub).font(.caption).foregroundStyle(warn ? Color.wsWarn : Color.wsSub).lineLimit(1)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(Color.wsCard, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
-        .padding(.vertical, 2)
+        .buttonStyle(Pressable())
     }
 }
 
-struct WSInvoiceRef: Identifiable { let id: Int }
+struct WSInvoiceRef: Identifiable, Hashable { let id: Int; var share = false }
 
 /// One invoice in a list: number, customer, date, total and whether it's paid.
 struct WSInvoiceRow: View {
@@ -281,21 +319,25 @@ struct WSInvoiceRow: View {
     var body: some View {
         let state = inv["state"].string
         HStack(spacing: 12) {
+            Image(systemName: state == "paid" ? "checkmark" : (state == "void" ? "xmark" : "doc.text"))
+                .font(.subheadline.weight(.bold)).foregroundStyle(wsStateColor(state))
+                .frame(width: 38, height: 38).background(wsStateColor(state).opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(inv["number"].string).font(.headline).environment(\.layoutDirection, .leftToRight)
-                    Tag(text: wsStateText(state), bg: wsStateColor(state).opacity(0.16), fg: wsStateColor(state))
+                Text(inv["customer"].string).font(.subheadline.weight(.semibold)).foregroundStyle(Color.wsText).lineLimit(1)
+                HStack(spacing: 5) {
+                    Text(inv["number"].string).environment(\.layoutDirection, .leftToRight)
+                    Text("·")
+                    Text(wsDay(inv["issue_date"].string))
                 }
-                Text(inv["customer"].string).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                Text(wsDay(inv["issue_date"].string)).font(.caption).foregroundStyle(.tertiary)
+                .font(.caption).foregroundStyle(Color.wsSub).monospacedDigit()
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 3) {
-                Text(money(inv["total"])).font(.headline).monospacedDigit().strikethrough(state == "void")
+                Text(money(inv["total"])).font(.subheadline.weight(.bold)).monospacedDigit().strikethrough(state == "void").foregroundStyle(Color.wsText)
                 if state == "partial" || state == "unpaid" {
-                    Text("باقي \(money(inv["due"]))").font(.caption.weight(.semibold)).foregroundStyle(Color.accent2).monospacedDigit()
+                    Text("باقي \(money(inv["due"]))").font(.caption.weight(.semibold)).foregroundStyle(Color.wsWarn).monospacedDigit()
                 } else {
-                    Text("ر.ع").font(.caption).foregroundStyle(.secondary)
+                    Text(wsStateText(state)).font(.caption).foregroundStyle(wsStateColor(state))
                 }
             }
         }

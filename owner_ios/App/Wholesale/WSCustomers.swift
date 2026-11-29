@@ -21,24 +21,36 @@ struct WSCustomersView: View {
     var body: some View {
         List {
             Section {
-                Picker("", selection: $owingOnly) {
-                    Text("الكل").tag(false)
-                    Text("عليهم فلوس").tag(true)
+                let owed = all.reduce(0.0) { $0 + max(0, $1["balance"].double) }
+                if owed > 0 {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("المجموع على الزباين").font(.subheadline).foregroundStyle(Color.wsHeroText.opacity(0.8))
+                            Text("\(all.filter { $0["balance"].double > 0.0005 }.count) زبون عليهم").font(.caption).foregroundStyle(Color.wsHeroText.opacity(0.7))
+                        }
+                        Spacer()
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Text(money(owed)).font(.system(size: 26, weight: .bold, design: .rounded)).monospacedDigit()
+                            Text("ر.ع").font(.caption).opacity(0.8)
+                        }
+                        .foregroundStyle(Color.wsHeroText)
+                    }
+                    .padding(16).background(Color.wsHero, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 10, trailing: 0))
                 }
-                .pickerStyle(.segmented)
-                .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                WSSegment(options: [(false, "الكل"), (true, "عليهم فلوس")], selection: $owingOnly)
+                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
             }
             Section {
                 if loaded && list.isEmpty { EmptyNote(text: "ما فيه زباين", icon: "person.2").listRowBackground(Color.clear) }
                 ForEach(list, id: \.self) { c in
                     NavigationLink { WSCustomerDetail(customerId: c["id"].int) } label: { row(c) }
                 }
-            } footer: {
-                let owed = all.reduce(0.0) { $0 + max(0, $1["balance"].double) }
-                if owed > 0 { Text("المجموع على الزباين: \(money(owed)) ر.ع") }
             }
+            .wsRows()
         }
         .listStyle(.insetGrouped)
+        .wsListStyle()
         .navigationTitle("الزباين")
         .searchable(text: $q, prompt: "الاسم أو الرقم")
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { adding = true } label: { Image(systemName: "person.badge.plus") } } }
@@ -55,21 +67,19 @@ struct WSCustomersView: View {
     private func row(_ c: J) -> some View {
         let name = c["name"].string
         return HStack(spacing: 12) {
-            Text(String(name.prefix(1)))
-                .font(.headline).foregroundStyle(Color.ink)
-                .frame(width: 40, height: 40).background(Color.ink.opacity(0.14), in: Circle())
+            WSAvatar(name: name, size: 40)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(name).font(.headline).lineLimit(1)
+                    Text(name).font(.subheadline.weight(.semibold)).lineLimit(1)
                     if !c["active"].bool { Tag(text: "موقف", bg: Color.gray.opacity(0.2), fg: .gray) }
                 }
-                if !c["phone"].string.isEmpty { Text(c["phone"].string).font(.caption).foregroundStyle(.secondary).environment(\.layoutDirection, .leftToRight) }
+                if !c["phone"].string.isEmpty { Text(c["phone"].string).font(.caption).foregroundStyle(Color.wsSub).environment(\.layoutDirection, .leftToRight) }
             }
             Spacer()
             let b = c["balance"].double
             VStack(alignment: .trailing, spacing: 1) {
-                Text(money(b)).font(.headline).monospacedDigit().foregroundStyle(b > 0.0005 ? Color.accent2 : (b < -0.0005 ? Color.good : Color.secondary))
-                Text(b < -0.0005 ? "له" : "عليه").font(.caption2).foregroundStyle(.secondary)
+                Text(money(abs(b))).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(b > 0.0005 ? Color.wsWarn : (b < -0.0005 ? Color.wsGood : Color.wsSub))
+                Text(abs(b) < 0.0005 ? "صافي" : (b < 0 ? "له" : "عليه")).font(.caption2).foregroundStyle(Color.wsSub)
             }
         }
         .padding(.vertical, 2)
@@ -100,21 +110,31 @@ struct WSCustomerDetail: View {
                 Section { HStack { Spacer(); ProgressView(); Spacer() } }
             } else {
                 Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(c["name"].string).font(.title2.bold())
-                        if !c["phone"].string.isEmpty || !c["address"].string.isEmpty {
-                            Text([c["phone"].string, c["address"].string].filter { !$0.isEmpty }.joined(separator: " · "))
-                                .font(.subheadline).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(spacing: 12) {
+                            Text(String(c["name"].string.prefix(1))).font(.title3.bold()).foregroundStyle(Color.wsHero)
+                                .frame(width: 46, height: 46).background(Color.wsHeroText, in: Circle())
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(c["name"].string).font(.headline)
+                                if !c["phone"].string.isEmpty || !c["address"].string.isEmpty {
+                                    Text([c["phone"].string, c["address"].string].filter { !$0.isEmpty }.joined(separator: " · "))
+                                        .font(.caption).opacity(0.75).lineLimit(1)
+                                }
+                            }
                         }
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(c["balance"].double < -0.0005 ? "له عندك" : "عليه").foregroundStyle(.secondary)
-                            Spacer()
-                            Text("\(money(abs(c["balance"].double))) ر.ع").font(.title.bold()).monospacedDigit()
-                                .foregroundStyle(c["balance"].double > 0.0005 ? Color.accent2 : Color.good)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(abs(c["balance"].double) < 0.0005 ? "الحساب صافي" : (c["balance"].double < 0 ? "له عندك" : "عليه")).font(.subheadline).opacity(0.8)
+                            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                                Text(money(abs(c["balance"].double))).font(.system(size: 36, weight: .bold, design: .rounded)).monospacedDigit()
+                                Text("ر.ع").font(.subheadline).opacity(0.8)
+                            }
                         }
                     }
-                    .padding(.vertical, 4)
-                    HStack(spacing: 10) {
+                    .foregroundStyle(Color.wsHeroText)
+                    .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.wsHero, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                    HStack(spacing: 8) {
                         action("doc.badge.plus", "فاتورة") { newInvoice = true }
                         action("banknote", "دفعة") { paying = true }
                         if !c["phone"].string.isEmpty {
@@ -124,7 +144,7 @@ struct WSCustomerDetail: View {
                         }
                         action("pencil", "تعديل") { editing = true }
                     }
-                    .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
+                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 0, trailing: 0))
                 }
 
                 Section {
@@ -142,6 +162,7 @@ struct WSCustomerDetail: View {
                     }
                     .disabled(making)
                 } header: { Text("كشف الحساب") }
+                .wsRows()
 
                 Section {
                     row("رصيد سابق", "", money(st["opening"]), bold: true)
@@ -163,11 +184,14 @@ struct WSCustomerDetail: View {
                 } footer: {
                     Text("المجموع: فواتير \(money(st["debit"])) · دفعات \(money(st["credit"]))")
                 }
+                .wsRows()
 
-                if !c["notes"].string.isEmpty { Section("ملاحظات") { Text(c["notes"].string) } }
+                if !c["notes"].string.isEmpty { Section("ملاحظات") { Text(c["notes"].string) }.wsRows() }
             }
         }
         .listStyle(.insetGrouped)
+        .wsListStyle()
+        .toolbarBackground(Color.wsBG, for: .navigationBar)
         .navigationTitle(c["name"].string)
         .navigationBarTitleDisplayMode(.inline)
         .task(id: "\(limited)\(ymd(from))\(ymd(to))") { await load() }
@@ -179,12 +203,12 @@ struct WSCustomerDetail: View {
             WSPaymentSheet(customerId: customerId) { toaster.show("انسجلت الدفعة"); Task { await load() } }
         }
         .sheet(isPresented: $newInvoice) {
-            WSInvoiceEditor(existing: nil, presetCustomer: customerId) { id in
+            WSInvoiceEditor(existing: nil, presetCustomer: customerId) { id, share in
                 toaster.show("انحفظت الفاتورة")
-                Task { @MainActor in await load(); try? await Task.sleep(for: .milliseconds(650)); openInvoice = WSInvoiceRef(id: id) }
+                Task { @MainActor in await load(); try? await Task.sleep(for: .milliseconds(650)); openInvoice = WSInvoiceRef(id: id, share: share) }
             }
         }
-        .sheet(item: $openInvoice, onDismiss: { Task { await load() } }) { r in NavigationStack { WSInvoiceDetail(invoiceId: r.id) } }
+        .sheet(item: $openInvoice, onDismiss: { Task { await load() } }) { r in NavigationStack { WSInvoiceDetail(invoiceId: r.id, autoShare: r.share) } }
         .sheet(item: $share) { s in WSShareSheet(items: [s.url]).ignoresSafeArea() }
     }
 
@@ -217,9 +241,9 @@ struct WSCustomerDetail: View {
                 Image(systemName: icon).font(.title3)
                 Text(title).font(.caption.weight(.semibold))
             }
-            .frame(maxWidth: .infinity).padding(.vertical, 10)
-            .background(Color.ink.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .foregroundStyle(Color.ink)
+            .frame(maxWidth: .infinity).padding(.vertical, 12)
+            .background(Color.wsCard, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .foregroundStyle(Color.wsPri)
         }
         .buttonStyle(Pressable())
     }
@@ -228,12 +252,12 @@ struct WSCustomerDetail: View {
         HStack {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(bold ? .body.weight(.bold) : .subheadline.weight(.semibold))
-                if !date.isEmpty { Text(date).font(.caption).foregroundStyle(.secondary) }
+                if !date.isEmpty { Text(date).font(.caption).foregroundStyle(Color.wsSub) }
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 1) {
-                Text(amount).monospacedDigit().font(bold ? .body.weight(.bold) : .subheadline).foregroundStyle(good ? Color.good : Color.primary)
-                if !balance.isEmpty { Text(balance).font(.caption).monospacedDigit().foregroundStyle(.secondary) }
+                Text(amount).monospacedDigit().font(bold ? .body.weight(.bold) : .subheadline).foregroundStyle(good ? Color.wsGood : Color.wsText)
+                if !balance.isEmpty { Text(balance).font(.caption).monospacedDigit().foregroundStyle(Color.wsSub) }
             }
         }
         .contentShape(Rectangle())
@@ -259,7 +283,7 @@ struct WSCustomerEditor: View {
     @State private var askDelete = false
 
     var body: some View {
-        FormSheet(title: existing == nil ? "زبون جديد" : "عدّل الزبون", busy: busy, err: err, canSave: !name.trimmingCharacters(in: .whitespaces).isEmpty, onSave: { Task { await save() } }) {
+        WSFormSheet(title: existing == nil ? "زبون جديد" : "عدّل الزبون", busy: busy, err: err, canSave: !name.trimmingCharacters(in: .whitespaces).isEmpty, onSave: { Task { await save() } }) {
             Section {
                 TextField("اسم الزبون أو المحل", text: $name)
                 TextField("رقم الجوال", text: $phone).keyboardType(.phonePad)

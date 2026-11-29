@@ -20,40 +20,43 @@ struct WSInvoicesView: View {
     var body: some View {
         List {
             Section {
-                Picker("", selection: $openOnly) {
-                    Text("الكل").tag(false)
-                    Text("غير مدفوعة").tag(true)
+                WSSegment(options: [(false, "الكل"), (true, "غير مدفوعة")], selection: $openOnly)
+                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                if openOnly && !list.isEmpty {
+                    HStack {
+                        Text("الباقي على الزباين").font(.subheadline).foregroundStyle(Color.wsHeroText.opacity(0.8))
+                        Spacer()
+                        Text("\(money(list.reduce(0.0) { $0 + $1["due"].double })) ر.ع").font(.headline).monospacedDigit().foregroundStyle(Color.wsHeroText)
+                    }
+                    .padding(16).background(Color.wsHero, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 0, trailing: 0))
                 }
-                .pickerStyle(.segmented)
-                .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
             }
             Section {
                 if loaded && list.isEmpty { EmptyNote(text: openOnly ? "كل الفواتير مدفوعة" : "ما فيه فواتير", icon: "doc.text").listRowBackground(Color.clear) }
                 ForEach(list, id: \.self) { inv in
                     Button { openInvoice = WSInvoiceRef(id: inv["id"].int) } label: { WSInvoiceRow(inv: inv) }.buttonStyle(.plain)
                 }
-            } footer: {
-                if openOnly && !list.isEmpty {
-                    Text("المجموع الباقي: \(money(list.reduce(0.0) { $0 + $1["due"].double })) ر.ع")
-                }
             }
+            .wsRows()
         }
         .listStyle(.insetGrouped)
+        .wsListStyle()
         .navigationTitle("الفواتير")
         .searchable(text: $q, prompt: "رقم الفاتورة أو الزبون")
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { Button { newInvoice = true } label: { Image(systemName: "plus") } }
+            ToolbarItem(placement: .topBarTrailing) { Button { newInvoice = true } label: { Image(systemName: "plus.circle.fill").font(.title3) } }
         }
         .task(id: openOnly) { await load() }
         .refreshable { await load() }
         .sheet(isPresented: $newInvoice) {
-            WSInvoiceEditor(existing: nil) { id in
+            WSInvoiceEditor(existing: nil) { id, share in
                 toaster.show("انحفظت الفاتورة")
-                Task { @MainActor in await load(); try? await Task.sleep(for: .milliseconds(650)); openInvoice = WSInvoiceRef(id: id) }
+                Task { @MainActor in await load(); try? await Task.sleep(for: .milliseconds(650)); openInvoice = WSInvoiceRef(id: id, share: share) }
             }
         }
         .sheet(item: $openInvoice, onDismiss: { Task { await load() } }) { r in
-            NavigationStack { WSInvoiceDetail(invoiceId: r.id) }
+            NavigationStack { WSInvoiceDetail(invoiceId: r.id, autoShare: r.share) }
         }
     }
 
@@ -65,9 +68,10 @@ struct WSInvoicesView: View {
     }
 }
 
-/// One invoice: lines, totals, payments, and the actions (PDF, payment, edit, cancel).
+/// One invoice: the total on top, quick actions, lines, payments, delivery, and the rest.
 struct WSInvoiceDetail: View {
     let invoiceId: Int
+    var autoShare = false
     @Environment(Toaster.self) private var toaster
     @Environment(\.dismiss) private var dismiss
     @State private var inv: J = J(nil)
@@ -76,152 +80,125 @@ struct WSInvoiceDetail: View {
     @State private var share: WSShareItem?
     @State private var making = false
     @State private var askVoid = false
+    @State private var shared = false
 
     var body: some View {
         let state = inv["state"].string
         List {
             if inv.isNull {
-                Section { HStack { Spacer(); ProgressView(); Spacer() } }
+                Section { HStack { Spacer(); ProgressView(); Spacer() } }.listRowBackground(Color.clear)
             } else {
                 Section {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text(inv["number"].string).font(.title2.bold()).environment(\.layoutDirection, .leftToRight)
-                            Spacer()
-                            Tag(text: wsStateText(state), bg: wsStateColor(state).opacity(0.16), fg: wsStateColor(state))
+                    hero(state).listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                    HStack(spacing: 8) {
+                        quick(making ? "hourglass" : "doc.richtext", "PDF") { Task { await sharePDF() } }
+                        let phone = inv["customer_info"]["phone"].string
+                        if !phone.isEmpty {
+                            quick("message.fill", "واتساب") { openURL(waLink(phone, text: "فاتورة \(inv["number"].string) · \(money(inv["total"])) ر.ع\n\(viewLink)")) }
                         }
-                        Text(inv["customer"].string).font(.headline).foregroundStyle(Color.ink)
-                        HStack(spacing: 16) {
-                            label("التاريخ", wsDay(inv["issue_date"].string))
-                            label("الاستحقاق", inv["due_date"].isNull ? "عند الاستلام" : wsDay(inv["due_date"].string))
-                        }
+                        if state == "partial" || state == "unpaid" { quick("banknote.fill", "دفعة") { paying = true } }
+                        if state != "void" { quick("pencil", "تعديل") { editing = true } }
                     }
-                    .padding(.vertical, 4)
-                    if state != "void" {
-                        Menu {
-                            ForEach(["pending", "out", "delivered"], id: \.self) { k in
-                                Button { Task { await setDelivery(k) } } label: {
-                                    if inv["delivery_status"].string == k { Label(wsDeliveryText(k), systemImage: "checkmark") } else { Text(wsDeliveryText(k)) }
-                                }
-                            }
-                        } label: {
-                            HStack {
-                                Label("التوصيل", systemImage: "shippingbox")
-                                Spacer()
-                                Text(wsDeliveryText(inv["delivery_status"].string)).foregroundStyle(inv["delivery_status"].string == "delivered" ? Color.good : Color.accent2).bold()
-                                Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.tertiary)
-                            }
-                        }
-                    }
-                }
-
-                Section("الأصناف") {
-                    ForEach(inv["items"].array, id: \.self) { x in
-                        HStack(alignment: .top) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(x["name"].string).font(.body.weight(.semibold))
-                                Text("\(shortNumber(x["qty"].double)) \(x["unit"].string) × \(money(x["price"]))")
-                                    .font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                            }
-                            Spacer()
-                            Text(money(x["line_total"])).monospacedDigit().bold()
-                        }
-                    }
-                    if inv["discount"].double > 0 || (inv["charge_delivery"].bool && inv["delivery_fee"].double > 0) {
-                        row("المجموع", money(inv["subtotal"]))
-                    }
-                    if inv["discount"].double > 0 { row("الخصم", "− " + money(inv["discount"])) }
-                    if inv["charge_delivery"].bool && inv["delivery_fee"].double > 0 { row("التوصيل", money(inv["delivery_fee"])) }
-                    HStack {
-                        Text("الإجمالي").font(.headline)
-                        Spacer()
-                        Text("\(money(inv["total"])) ر.ع").font(.title3.bold()).monospacedDigit().foregroundStyle(Color.ink)
-                    }
-                    if state == "partial" || state == "unpaid" {
-                        row("المدفوع", money(inv["paid"]))
-                        HStack {
-                            Text("الباقي").font(.headline).foregroundStyle(Color.accent2)
-                            Spacer()
-                            Text("\(money(inv["due"])) ر.ع").font(.headline).monospacedDigit().foregroundStyle(Color.accent2)
-                        }
-                    }
-                }
-
-                if !inv["notes"].string.isEmpty {
-                    Section("ملاحظات") { Text(inv["notes"].string) }
+                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 0, trailing: 0))
                 }
 
                 if state != "void" {
                     Section {
-                        row("التكلفة", money(inv["cost"]))
-                        HStack {
-                            Text("الربح").font(.headline)
-                            Spacer()
-                            Text("\(money(inv["profit"])) ر.ع").font(.headline).monospacedDigit().foregroundStyle(inv["profit"].double >= 0 ? Color.good : Color.bad)
-                        }
-                    } header: { Text("لك بس") } footer: {
-                        Text(inv["delivery_fee"].double > 0 && !inv["charge_delivery"].bool ? "التكلفة فيها رسوم التوصيل \(money(inv["delivery_fee"])) اللي ما انحسبت على الزبون. ما يطلع في الفاتورة." : "ما يطلع في الفاتورة اللي توصل للزبون.")
-                    }
+                        WSSegment(options: [("pending", "ما انوصلت"), ("out", "في الطريق"), ("delivered", "انوصلت")],
+                                  selection: Binding(get: { inv["delivery_status"].string.isEmpty ? "pending" : inv["delivery_status"].string },
+                                                     set: { k in Task { await setDelivery(k) } }))
+                    } header: { Text("التوصيل") }
+                    .wsRows()
                 }
 
                 Section {
-                    if inv["payments"].array.isEmpty {
-                        Text("ما فيه دفعات").foregroundStyle(.secondary)
-                    }
-                    ForEach(inv["payments"].array, id: \.self) { p in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("\(wsMethodText(p["method"].string)) · \(wsDay(p["pay_date"].string))").font(.subheadline.weight(.semibold))
-                                if !p["note"].string.isEmpty { Text(p["note"].string).font(.caption).foregroundStyle(.secondary) }
+                    ForEach(inv["items"].array, id: \.self) { x in
+                        HStack(alignment: .top) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(x["name"].string).font(.subheadline.weight(.semibold))
+                                Text("\(shortNumber(x["qty"].double)) \(x["unit"].string) × \(money(x["price"]))")
+                                    .font(.caption).foregroundStyle(Color.wsSub).monospacedDigit()
                             }
                             Spacer()
-                            Text(money(p["amount"])).monospacedDigit().foregroundStyle(Color.good).bold()
+                            Text(money(x["line_total"])).monospacedDigit().font(.subheadline.weight(.bold))
+                        }
+                    }
+                    VStack(spacing: 8) {
+                        if inv["discount"].double > 0 || (inv["charge_delivery"].bool && inv["delivery_fee"].double > 0) {
+                            WSRow(title: "المجموع", value: money(inv["subtotal"]))
+                        }
+                        if inv["discount"].double > 0 { WSRow(title: "الخصم", value: "− " + money(inv["discount"]), color: .wsGood) }
+                        if inv["charge_delivery"].bool && inv["delivery_fee"].double > 0 { WSRow(title: "التوصيل", value: money(inv["delivery_fee"])) }
+                        WSRow(title: "الإجمالي", value: "\(money(inv["total"])) ر.ع", strong: true)
+                        if state == "partial" || state == "unpaid" {
+                            WSRow(title: "المدفوع", value: money(inv["paid"]))
+                            WSRow(title: "الباقي", value: "\(money(inv["due"])) ر.ع", strong: true, color: .wsWarn)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                } header: { Text("الأصناف") }
+                .wsRows()
+
+                Section {
+                    if inv["payments"].array.isEmpty {
+                        Text("ما فيه دفعات").font(.subheadline).foregroundStyle(Color.wsSub)
+                    }
+                    ForEach(inv["payments"].array, id: \.self) { p in
+                        HStack(spacing: 12) {
+                            Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(Color.wsGood)
+                                .frame(width: 30, height: 30).background(Color.wsGood.opacity(0.14), in: Circle())
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(wsMethodText(p["method"].string)) · \(wsDay(p["pay_date"].string))").font(.subheadline.weight(.semibold))
+                                if !p["note"].string.isEmpty { Text(p["note"].string).font(.caption).foregroundStyle(Color.wsSub) }
+                            }
+                            Spacer()
+                            Text(money(p["amount"])).monospacedDigit().foregroundStyle(Color.wsGood).bold()
                         }
                         .swipeActions {
                             Button(role: .destructive) { Task { await deletePayment(p["id"].int) } } label: { Label("حذف", systemImage: "trash") }
                         }
                     }
-                    if state == "partial" || state == "unpaid" {
-                        Button { paying = true } label: { Label("سجّل دفعة", systemImage: "plus.circle.fill") }
-                    }
                 } header: { Text("الدفعات") } footer: {
                     if !inv["payments"].array.isEmpty { Text("اسحب الدفعة لليسار عشان تحذفها") }
                 }
+                .wsRows()
 
-                Section {
-                    Button { Task { await sharePDF() } } label: {
-                        HStack {
-                            Label("شارك الفاتورة PDF", systemImage: "square.and.arrow.up")
-                            Spacer()
-                            if making { ProgressView() }
-                        }
-                    }
-                    .disabled(making)
-                    let phone = inv["customer_info"]["phone"].string
-                    if !phone.isEmpty {
-                        Button {
-                            openURL(waLink(phone, text: "فاتورة \(inv["number"].string) · \(money(inv["total"])) ر.ع\n\(viewLink)"))
-                        } label: { Label("أرسل رابط الفاتورة واتساب", systemImage: "message.fill") }
-                    }
-                    Button { UIPasteboard.general.string = viewLink; toaster.show("انسخ الرابط") } label: { Label("انسخ رابط الفاتورة", systemImage: "link") }
+                if !inv["notes"].string.isEmpty {
+                    Section("ملاحظات") { Text(inv["notes"].string).font(.subheadline) }.wsRows()
                 }
 
                 if state != "void" {
                     Section {
-                        Button { editing = true } label: { Label("عدّل الفاتورة", systemImage: "pencil") }
-                        Button(role: .destructive) { askVoid = true } label: { Label("ألغِ الفاتورة", systemImage: "xmark.circle") }
-                    } footer: { Text("الفاتورة الملغية تبقى برقمها ومكتوب عليها VOID، وما تنحسب على الزبون.") }
+                        WSRow(title: "التكلفة", value: money(inv["cost"]))
+                        WSRow(title: "الربح", value: "\(money(inv["profit"])) ر.ع", strong: true, color: inv["profit"].double >= 0 ? .wsGood : .wsBad)
+                    } header: { Label("لك بس", systemImage: "eye.slash") } footer: {
+                        Text(inv["delivery_fee"].double > 0 && !inv["charge_delivery"].bool ? "التكلفة فيها رسوم التوصيل \(money(inv["delivery_fee"])) اللي ما انحسبت على الزبون. ما يطلع في الفاتورة." : "ما يطلع في الفاتورة اللي توصل للزبون.")
+                    }
+                    .wsRows()
                 }
+
+                Section {
+                    Button { UIPasteboard.general.string = viewLink; toaster.show("انسخ الرابط") } label: { Label("انسخ رابط الفاتورة", systemImage: "link") }
+                    if state != "void" {
+                        Button(role: .destructive) { askVoid = true } label: { Label("ألغِ الفاتورة", systemImage: "xmark.circle") }.foregroundStyle(Color.wsBad)
+                    }
+                } footer: { if state != "void" { Text("الفاتورة الملغية تبقى برقمها ومكتوب عليها VOID، وما تنحسب على الزبون.") } }
+                .wsRows()
             }
         }
         .listStyle(.insetGrouped)
+        .wsListStyle()
         .navigationTitle(inv["number"].string)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Color.wsBG, for: .navigationBar)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("تم") { dismiss() } } }
-        .task { await load() }
+        .task {
+            await load()
+            if autoShare && !shared && !inv.isNull { shared = true; await sharePDF() }
+        }
         .refreshable { await load() }
         .sheet(isPresented: $editing) {
-            WSInvoiceEditor(existing: inv) { _ in toaster.show("انحفظ التعديل"); Task { await load() } }
+            WSInvoiceEditor(existing: inv) { _, share in toaster.show("انحفظ التعديل"); Task { await load(); if share { await sharePDF() } } }
         }
         .sheet(isPresented: $paying) {
             WSPaymentSheet(customerId: inv["customer_id"].int, invoiceId: invoiceId, suggested: inv["due"].double) {
@@ -237,14 +214,57 @@ struct WSInvoiceDetail: View {
 
     private var viewLink: String { "\(SharedStore.site)/api/wholesale.php?a=view&t=\(inv["token"].string)" }
 
-    private func label(_ t: String, _ v: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(t).font(.caption).foregroundStyle(.secondary)
-            Text(v).font(.subheadline.weight(.semibold))
+    private func hero(_ state: String) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(inv["number"].string).font(.subheadline.weight(.semibold)).monospacedDigit().environment(\.layoutDirection, .leftToRight)
+                    .foregroundStyle(Color.wsHeroText.opacity(0.8))
+                Spacer()
+                Text(wsStateText(state)).font(.caption.weight(.bold)).padding(.horizontal, 10).padding(.vertical, 4)
+                    .foregroundStyle(state == "paid" ? Color.wsOnAcc : Color.wsHeroText)
+                    .background(state == "paid" ? Color.wsGood : (state == "void" ? Color.white.opacity(0.15) : Color.wsAcc.opacity(0.9)), in: Capsule())
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(inv["customer"].string).font(.headline).foregroundStyle(Color.wsHeroText)
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Text(money(state == "partial" || state == "unpaid" ? inv["due"] : inv["total"]))
+                        .font(.system(size: 36, weight: .bold, design: .rounded)).monospacedDigit().strikethrough(state == "void")
+                    Text(state == "partial" || state == "unpaid" ? "ر.ع باقي" : "ر.ع").font(.subheadline).opacity(0.8)
+                }
+                .foregroundStyle(Color.wsHeroText)
+            }
+            HStack(spacing: 8) {
+                chip("التاريخ", wsDay(inv["issue_date"].string))
+                chip("الاستحقاق", inv["due_date"].isNull ? "عند الاستلام" : wsDay(inv["due_date"].string))
+                if state == "partial" || state == "unpaid" { chip("الإجمالي", money(inv["total"])) }
+            }
         }
+        .padding(18)
+        .background(Color.wsHero, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
-    private func row(_ t: String, _ v: String) -> some View {
-        HStack { Text(t).foregroundStyle(.secondary); Spacer(); Text(v).monospacedDigit() }
+
+    private func chip(_ t: String, _ v: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(t).font(.caption2).foregroundStyle(Color.wsHeroText.opacity(0.7))
+            Text(v).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Color.wsHeroText).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func quick(_ icon: String, _ title: String, _ go: @escaping () -> Void) -> some View {
+        Button(action: go) {
+            VStack(spacing: 5) {
+                Image(systemName: icon).font(.headline)
+                Text(title).font(.caption.weight(.semibold))
+            }
+            .frame(maxWidth: .infinity).padding(.vertical, 12)
+            .foregroundStyle(Color.wsPri)
+            .background(Color.wsCard, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(Pressable())
+        .disabled(making && title == "PDF")
     }
 
     private func load() async {
@@ -253,6 +273,7 @@ struct WSInvoiceDetail: View {
     }
 
     private func sharePDF() async {
+        guard !making else { return }
         making = true
         defer { making = false }
         do {
@@ -278,222 +299,6 @@ struct WSInvoiceDetail: View {
     }
 }
 
-/// A line being typed in the invoice editor.
-struct WSLine: Identifiable {
-    let id = UUID()
-    var productId: Int?
-    var code: String
-    var name: String
-    var unit: String
-    var qty: String
-    var price: String
-    var purchaseId: Int? = nil
-    /// Cost per unit kept from the saved invoice (nil = today's cost of the product, or the shipment's)
-    var unitCost: Double? = nil
-    var total: Double { (wsNumber(qty) ?? 0) * (wsNumber(price) ?? 0) }
-}
-
-/// New invoice or change one: customer, dates, lines, discount, notes (and, for a new one, what was paid on the spot).
-struct WSInvoiceEditor: View {
-    let existing: J?
-    var presetCustomer: Int = 0
-    let onSaved: (Int) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var customers: [J] = []
-    @State private var products: [J] = []
-    @State private var customerId = 0
-    @State private var issue = Date.now
-    @State private var hasDue = false
-    @State private var due = Date.now
-    @State private var lines: [WSLine] = []
-    @State private var discount = ""
-    @State private var notes = ""
-    @State private var paidNow = ""
-    @State private var paidMethod = "cash"
-    @State private var batches: [J] = []
-    @State private var fee = ""
-    @State private var chargeFee = false
-    @State private var delivery = "pending"
-    @State private var movesStock = true
-    @State private var addingCustomer = false
-    @State private var busy = false
-    @State private var err = ""
-    @State private var ready = false
-
-    private var subtotal: Double { lines.reduce(0.0) { $0 + $1.total } }
-    private var total: Double { max(0, subtotal - (wsNumber(discount) ?? 0)) + (chargeFee ? (wsNumber(fee) ?? 0) : 0) }
-    private var canSave: Bool { customerId > 0 && !lines.isEmpty && lines.allSatisfy { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty && (wsNumber($0.qty) ?? 0) > 0 } }
-
-    var body: some View {
-        FormSheet(title: existing == nil ? "فاتورة جديدة" : "عدّل \(existing?["number"].string ?? "")", busy: busy, err: err, canSave: canSave, onSave: { Task { await save() } }) {
-            Section("الزبون") {
-                Picker("الزبون", selection: $customerId) {
-                    Text("اختار…").tag(0)
-                    ForEach(customers.filter { $0["active"].bool || $0["id"].int == customerId }, id: \.self) { c in
-                        Text(c["name"].string).tag(c["id"].int)
-                    }
-                }
-                Button { addingCustomer = true } label: { Label("زبون جديد", systemImage: "person.badge.plus") }
-            }
-            Section {
-                DatePicker("تاريخ الفاتورة", selection: $issue, displayedComponents: .date)
-                Toggle("لها تاريخ استحقاق", isOn: $hasDue)
-                if hasDue { DatePicker("تستحق في", selection: $due, in: issue..., displayedComponents: .date) }
-            }
-            ForEach($lines) { $line in
-                Section {
-                    TextField("اسم الصنف", text: $line.name)
-                    HStack {
-                        TextField("الكمية", text: $line.qty).keyboardType(.decimalPad)
-                        TextField("الوحدة", text: $line.unit).foregroundStyle(.secondary)
-                    }
-                    HStack {
-                        Text("السعر").foregroundStyle(.secondary)
-                        TextField("0.000", text: $line.price).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
-                        Text("ر.ع").foregroundStyle(.secondary)
-                    }
-                    HStack {
-                        Text("المجموع").foregroundStyle(.secondary)
-                        Spacer()
-                        Text(money(line.total)).monospacedDigit().bold()
-                    }
-                    let mine = batches.filter { $0["product_id"].int == (line.productId ?? -1) && ($0["remaining"].double > 0.0005 || $0["id"].int == (line.purchaseId ?? -1)) }
-                    if !mine.isEmpty {
-                        Picker("من شحنة", selection: Binding(get: { line.purchaseId ?? 0 }, set: { v in $line.wrappedValue.purchaseId = v == 0 ? nil : v; $line.wrappedValue.unitCost = nil })) {
-                            Text("بدون").tag(0)
-                            ForEach(mine, id: \.self) { b in
-                                Text("\(b["number"].string) · باقي \(shortNumber(b["remaining"].double))").tag(b["id"].int)
-                            }
-                        }
-                    }
-                    Button(role: .destructive) {
-                        let gone = line.id
-                        DispatchQueue.main.async { lines.removeAll { $0.id == gone } }
-                    } label: { Label("شيل الصنف", systemImage: "minus.circle") }
-                } header: { if !line.code.isEmpty { Text(line.code) } }
-            }
-            Section {
-                Menu {
-                    ForEach(products.filter { $0["active"].bool }, id: \.self) { p in
-                        Button("\(p["name"].string) · \(money(p["price"]))") { add(p) }
-                    }
-                    Divider()
-                    Button("صنف يدوي") { lines.append(WSLine(productId: nil, code: "", name: "", unit: "", qty: "1", price: "")) }
-                } label: { Label("أضف صنف", systemImage: "plus.circle.fill").font(.headline) }
-            }
-            Section {
-                HStack {
-                    Text("رسوم التوصيل").foregroundStyle(.secondary)
-                    TextField("0", text: $fee).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
-                    Text("ر.ع").foregroundStyle(.secondary)
-                }
-                if (wsNumber(fee) ?? 0) > 0 { Toggle("تنضاف على الزبون", isOn: $chargeFee) }
-                Picker("التوصيل", selection: $delivery) {
-                    Text("ما انوصلت").tag("pending"); Text("في الطريق").tag("out"); Text("انوصلت").tag("delivered")
-                }
-                .pickerStyle(.segmented)
-                Toggle("ينقص من المخزون", isOn: $movesStock)
-            } header: { Text("التوصيل والمخزون") } footer: {
-                Text("رسوم التوصيل تنحسب من تكلفتك دايماً. إذا شغّلت «تنضاف على الزبون» تطلع في الفاتورة وتزيد المبلغ.")
-            }
-            Section {
-                HStack {
-                    Text("الخصم").foregroundStyle(.secondary)
-                    TextField("0", text: $discount).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
-                    Text("ر.ع").foregroundStyle(.secondary)
-                }
-                HStack {
-                    Text("الإجمالي").font(.headline)
-                    Spacer()
-                    Text("\(money(total)) ر.ع").font(.title3.bold()).monospacedDigit().foregroundStyle(Color.ink)
-                }
-                TextField("ملاحظات على الفاتورة (اختياري)", text: $notes, axis: .vertical).lineLimit(1...4)
-            }
-            if existing == nil {
-                Section {
-                    HStack {
-                        TextField("المدفوع الحين (اختياري)", text: $paidNow).keyboardType(.decimalPad)
-                        Button("كامل") { paidNow = String(format: "%.3f", total) }.buttonStyle(.bordered)
-                    }
-                    if (wsNumber(paidNow) ?? 0) > 0 {
-                        Picker("الطريقة", selection: $paidMethod) {
-                            Text("كاش").tag("cash"); Text("تحويل").tag("bank"); Text("شيك").tag("cheque")
-                        }
-                        .pickerStyle(.segmented)
-                    }
-                } header: { Text("الدفع") } footer: { Text("اتركه فاضي إذا الفاتورة آجل.") }
-            }
-        }
-        .task { await prepare() }
-        .sheet(isPresented: $addingCustomer) {
-            WSCustomerEditor(existing: nil) { id in
-                Task { await loadCustomers(); customerId = id }
-            }
-        }
-    }
-
-    private func add(_ p: J) {
-        lines.append(WSLine(productId: p["id"].int, code: p["code"].string, name: p["name"].string, unit: p["unit"].string,
-                            qty: "1", price: String(format: "%.3f", p["price"].double)))
-    }
-
-    private func loadCustomers() async {
-        if let r = try? await WSAPI.shared.get("customers") { customers = r["customers"].array }
-    }
-
-    private func prepare() async {
-        guard !ready else { return }
-        ready = true
-        await loadCustomers()
-        if let r = try? await WSAPI.shared.get("products") { products = r["products"].array }
-        if let r = try? await WSAPI.shared.get("purchases") { batches = r["purchases"].array.filter { $0["status"].string == "received" } }
-        if let e = existing {
-            customerId = e["customer_id"].int
-            issue = wsDate(e["issue_date"].string) ?? .now
-            if let d = wsDate(e["due_date"].string) { hasDue = true; due = d }
-            lines = e["items"].array.map { x in
-                WSLine(productId: x["product_id"].isNull ? nil : x["product_id"].int, code: x["code"].string, name: x["name"].string,
-                       unit: x["unit"].string, qty: shortNumber(x["qty"].double), price: String(format: "%.3f", x["price"].double),
-                       purchaseId: x["purchase_id"].isNull ? nil : x["purchase_id"].int, unitCost: x["unit_cost"].double)
-            }
-            fee = e["delivery_fee"].double > 0 ? shortNumber(e["delivery_fee"].double) : ""
-            chargeFee = e["charge_delivery"].bool
-            delivery = e["delivery_status"].string.isEmpty ? "pending" : e["delivery_status"].string
-            movesStock = e["affects_stock"].isNull ? true : e["affects_stock"].bool
-            discount = e["discount"].double > 0 ? shortNumber(e["discount"].double) : ""
-            notes = e["notes"].string
-        } else {
-            if presetCustomer > 0 { customerId = presetCustomer }
-            if let first = products.first(where: { $0["active"].bool }) { add(first) }
-        }
-    }
-
-    private func save() async {
-        busy = true; err = ""
-        var body: [String: Any] = [
-            "customer_id": customerId, "issue_date": ymd(issue), "due_date": hasDue ? ymd(due) : "",
-            "discount": wsNumber(discount) ?? 0, "notes": notes.trimmingCharacters(in: .whitespacesAndNewlines),
-            "items": lines.map { l -> [String: Any] in
-                var m: [String: Any] = ["code": l.code, "name": l.name.trimmingCharacters(in: .whitespaces), "unit": l.unit.trimmingCharacters(in: .whitespaces),
-                                        "qty": wsNumber(l.qty) ?? 0, "price": wsNumber(l.price) ?? 0]
-                if let p = l.productId { m["product_id"] = p }
-                if let b = l.purchaseId { m["purchase_id"] = b }
-                if let c = l.unitCost, l.purchaseId == nil { m["unit_cost"] = c }
-                return m
-            },
-            "delivery_fee": wsNumber(fee) ?? 0, "charge_delivery": chargeFee && (wsNumber(fee) ?? 0) > 0,
-            "delivery_status": delivery, "affects_stock": movesStock,
-        ]
-        if let e = existing { body["id"] = e["id"].int }
-        else if let p = wsNumber(paidNow), p > 0 { body["paid_now"] = p; body["paid_method"] = paidMethod }
-        do {
-            let r = try await WSAPI.shared.post("invoice_save", body)
-            onSaved(r["id"].int)
-            dismiss()
-        } catch { err = wsErr(error); busy = false }
-    }
-}
-
 /// Money received from a customer: for one invoice, or on account.
 struct WSPaymentSheet: View {
     let customerId: Int
@@ -509,25 +314,54 @@ struct WSPaymentSheet: View {
     @State private var err = ""
 
     var body: some View {
-        FormSheet(title: invoiceId == nil ? "دفعة على الحساب" : "سجّل دفعة", busy: busy, err: err, canSave: (wsNumber(amount) ?? 0) > 0, onSave: { Task { await save() } }) {
-            Section {
-                HStack {
-                    TextField("المبلغ", text: $amount).keyboardType(.decimalPad).font(.title2.bold())
-                    Text("ر.ع").foregroundStyle(.secondary)
+        VStack(spacing: 0) {
+            WSSheetHeader(title: invoiceId == nil ? "دفعة على الحساب" : "سجّل دفعة", onCancel: { dismiss() })
+            ScrollView {
+                VStack(spacing: 14) {
+                    VStack(spacing: 6) {
+                        Text("المبلغ").font(.caption).foregroundStyle(Color.wsHeroText.opacity(0.75))
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            TextField("0.000", text: $amount).keyboardType(.decimalPad)
+                                .font(.system(size: 40, weight: .bold, design: .rounded)).monospacedDigit()
+                                .multilineTextAlignment(.center).fixedSize()
+                            Text("ر.ع").font(.headline).opacity(0.8)
+                        }
+                        .foregroundStyle(Color.wsHeroText)
+                        if suggested > 0.0005 {
+                            Button { amount = String(format: "%.3f", suggested) } label: {
+                                Text("كل الباقي · \(money(suggested))").font(.caption.weight(.semibold)).monospacedDigit()
+                                    .padding(.horizontal, 12).padding(.vertical, 6)
+                                    .foregroundStyle(Color.wsOnAcc).background(Color.wsAcc, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 22)
+                    .background(Color.wsHero, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        WSSegment(options: [("cash", "كاش"), ("bank", "تحويل"), ("cheque", "شيك")], selection: $method)
+                        HStack {
+                            Label("التاريخ", systemImage: "calendar").font(.subheadline).foregroundStyle(Color.wsSub)
+                            Spacer()
+                            DatePicker("", selection: $date, in: ...Date.now, displayedComponents: .date).labelsHidden()
+                        }
+                        TextField("ملاحظة (اختياري)", text: $note).wsWell()
+                    }
+                    .wsCard()
+                    if !err.isEmpty { Text(err).font(.subheadline.weight(.semibold)).foregroundStyle(Color.wsBad) }
                 }
-                if suggested > 0.0005 {
-                    Button("كل الباقي: \(money(suggested)) ر.ع") { amount = String(format: "%.3f", suggested) }
-                }
-                DatePicker("التاريخ", selection: $date, in: ...Date.now, displayedComponents: .date)
+                .padding(.horizontal, 16).padding(.top, 6)
             }
-            Section("الطريقة") {
-                Picker("الطريقة", selection: $method) {
-                    Text("كاش").tag("cash"); Text("تحويل").tag("bank"); Text("شيك").tag("cheque")
-                }
-                .pickerStyle(.segmented)
-                TextField("ملاحظة (اختياري)", text: $note)
-            }
+            .scrollDismissesKeyboard(.interactively)
+            WSBottomBar { WSMainButton(title: "سجّل الدفعة", busy: busy, enabled: (wsNumber(amount) ?? 0) > 0) { Task { await save() } } }
         }
+        .background(Color.wsBG.ignoresSafeArea())
+        .foregroundStyle(Color.wsText)
+        .tint(.wsPri)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .wsKeyboardDone()
     }
 
     private func save() async {
@@ -535,7 +369,7 @@ struct WSPaymentSheet: View {
         busy = true; err = ""
         var body: [String: Any] = ["customer_id": customerId, "amount": a, "pay_date": ymd(date), "method": method, "note": note.trimmingCharacters(in: .whitespaces)]
         if let i = invoiceId { body["invoice_id"] = i }
-        do { try await WSAPI.shared.post("payment_add", body); onDone(); dismiss() }
+        do { try await WSAPI.shared.post("payment_add", body); Haptics.notify(.success); onDone(); dismiss() }
         catch { err = wsErr(error); busy = false }
     }
 }

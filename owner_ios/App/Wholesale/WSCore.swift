@@ -110,9 +110,9 @@ func wsStateText(_ s: String) -> String {
 }
 func wsStateColor(_ s: String) -> Color {
     switch s {
-    case "paid": return .good
-    case "void": return .bad
-    default: return .accent2
+    case "paid": return .wsGood
+    case "void": return .wsSub
+    default: return .wsWarn
     }
 }
 func wsDeliveryText(_ s: String) -> String {

@@ -40,6 +40,9 @@ struct LoginView: View {
                             .padding(16)
                     }
                     .background(.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    // White box: keep dark text and a visible grey hint even when the phone is in dark mode
+                    .environment(\.colorScheme, .light)
+                    .tint(Color(red: 0x47 / 255, green: 0x0D / 255, blue: 0x43 / 255))
                     .padding(.top, 22)
 
                     if !err.isEmpty {

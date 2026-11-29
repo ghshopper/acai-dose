@@ -166,7 +166,7 @@ func wsDay(_ s: String) -> String { wsDate(s).map { (WSLang.english ? wsDayOutEN
 
 /// "12.5" typed with Arabic digits or a comma still reads as a number.
 func wsNumber(_ s: String) -> Double? {
-    let map: [Character: Character] = [L("٠"): "0", L("١"): "1", L("٢"): "2", L("٣"): "3", L("٤"): "4", L("٥"): "5", L("٦"): "6", L("٧"): "7", L("٨"): "8", L("٩"): "9", L("٫"): ".", ",": "."]
+    let map: [Character: Character] = ["٠": "0", "١": "1", "٢": "2", "٣": "3", "٤": "4", "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9", "٫": ".", ",": "."]
     let t = String(s.trimmingCharacters(in: .whitespaces).map { map[$0] ?? $0 })
     return Double(t)
 }

@@ -57,7 +57,7 @@ extension View {
         self.toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
-                Button("تم") { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }.bold()
+                Button(L("تم")) { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }.bold()
             }
         }
     }
@@ -147,7 +147,7 @@ struct WSSheetHeader<Trailing: View>: View {
     @ViewBuilder var trailing: () -> Trailing
     var body: some View {
         HStack {
-            Button("إلغاء", action: onCancel)
+            Button(L("إلغاء"), action: onCancel)
                 .font(.subheadline).foregroundStyle(Color.wsText)
                 .padding(.horizontal, 15).padding(.vertical, 8)
                 .background(Color.wsField, in: Capsule())
@@ -250,7 +250,7 @@ struct WSRow: View {
 /// Sheet with a Form in the wholesale look: Cancel and title on top, orange Save at the bottom.
 struct WSFormSheet<Content: View>: View {
     let title: String
-    var saveText = "احفظ"
+    var saveText = L("احفظ")
     let busy: Bool
     let err: String
     let canSave: Bool
@@ -269,7 +269,7 @@ struct WSFormSheet<Content: View>: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Color.wsBG, for: .navigationBar)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("إلغاء") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L("إلغاء")) { dismiss() } } }
             .wsKeyboardDone()
             .safeAreaInset(edge: .bottom) {
                 WSBottomBar { WSMainButton(title: saveText, busy: busy, enabled: canSave, action: onSave) }
@@ -293,7 +293,7 @@ struct WSSheetScaffold<Content: View>: View {
                 .toolbarBackground(Color.wsBG, for: .navigationBar)
                 .toolbarBackground(.visible, for: .navigationBar)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("إلغاء", action: onCancel) }
+                    ToolbarItem(placement: .cancellationAction) { Button(L("إلغاء"), action: onCancel) }
                     ToolbarItem(placement: .principal) {
                         VStack(spacing: 1) {
                             Text(title).font(.headline).foregroundStyle(Color.wsText)

@@ -13,7 +13,7 @@ struct WSReportView: View {
     private var to: String { ymd(Calendar.current.date(byAdding: DateComponents(month: 1, day: -1), to: month) ?? month) }
     private var isNow: Bool { Calendar.current.isDate(month, equalTo: .now, toGranularity: .month) }
     private var monthName: String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "ar"); f.dateFormat = "MMMM yyyy"; return f.string(from: month)
+        let f = DateFormatter(); f.locale = Locale(identifier: WSLang.english ? "en_GB" : "ar"); f.dateFormat = "MMMM yyyy"; return f.string(from: month)
     }
 
     var body: some View {
@@ -32,18 +32,18 @@ struct WSReportView: View {
                 .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets())
 
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("مبيعات الشهر").font(.subheadline.weight(.semibold)).foregroundStyle(Color.wsHeroText.opacity(0.8))
+                    Text(L("مبيعات الشهر")).font(.subheadline.weight(.semibold)).foregroundStyle(Color.wsHeroText.opacity(0.8))
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
                         Text(money(t["invoiced"])).font(.system(size: 36, weight: .bold, design: .rounded)).monospacedDigit()
-                        Text("ر.ع").font(.subheadline).opacity(0.8)
+                        Text(L("ر.ع")).font(.subheadline).opacity(0.8)
                     }
                     .foregroundStyle(Color.wsHeroText)
                     HStack(spacing: 8) {
-                        chip("الربح", money(t["profit"]))
-                        chip("الهامش", "\(shortNumber(t["margin"].double))%")
-                        chip("التحصيل", money(t["collected"]))
+                        chip(L("الربح"), money(t["profit"]))
+                        chip(L("الهامش"), "\(shortNumber(t["margin"].double))%")
+                        chip(L("التحصيل"), money(t["collected"]))
                     }
-                    Text("\(t["count"].int) فاتورة · التكلفة \(money(t["cost"]))\(t["discount"].double > 0 ? " · خصم \(money(t["discount"]))" : "")")
+                    Text(L("\(t["count"].int) فاتورة · التكلفة \(money(t["cost"]))\(t["discount"].double > 0 ? " · خصم \(money(t["discount"]))" : "")"))
                         .font(.caption).foregroundStyle(Color.wsHeroText.opacity(0.7)).monospacedDigit()
                 }
                 .padding(18)
@@ -54,7 +54,7 @@ struct WSReportView: View {
             let custs = r["customers"].array
             let maxC = max(1, custs.map { $0["sales"].double }.max() ?? 1)
             Section {
-                if !r.isNull && custs.isEmpty { Text("ما فيه فواتير هالشهر").font(.subheadline).foregroundStyle(Color.wsSub) }
+                if !r.isNull && custs.isEmpty { Text(L("ما فيه فواتير هالشهر")).font(.subheadline).foregroundStyle(Color.wsSub) }
                 ForEach(Array(custs.enumerated()), id: \.offset) { i, c in
                     Button { goCustomer = WSInvoiceRef(id: c["id"].int) } label: {
                         VStack(alignment: .leading, spacing: 6) {
@@ -65,9 +65,9 @@ struct WSReportView: View {
                                 Text(money(c["sales"])).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Color.wsText)
                             }
                             HStack(spacing: 4) {
-                                Text("\(c["count"].int) فاتورة · \(shortNumber(c["qty"].double)) حبة · ربح")
+                                Text(L("\(c["count"].int) فاتورة · \(shortNumber(c["qty"].double)) حبة · ربح"))
                                 Text(money(c["profit"])).foregroundStyle(Color.wsGood)
-                                if c["balance"].double > 0.0005 { Text("· عليه"); Text(money(c["balance"])).foregroundStyle(Color.wsWarn) }
+                                if c["balance"].double > 0.0005 { Text(L("· عليه")); Text(money(c["balance"])).foregroundStyle(Color.wsWarn) }
                             }
                             .font(.caption).foregroundStyle(Color.wsSub).monospacedDigit().padding(.leading, 28)
                             ThinBar(value: c["sales"].double / maxC, color: .wsPri, track: Color.wsField, height: 5).padding(.leading, 28)
@@ -77,7 +77,7 @@ struct WSReportView: View {
                     }
                     .buttonStyle(.plain)
                 }
-            } header: { Text("الزباين · الأكثر شراء أول") }
+            } header: { Text(L("الزباين · الأكثر شراء أول")) }
             .wsRows()
 
             let prods = r["products"].array
@@ -92,7 +92,7 @@ struct WSReportView: View {
                                 Text(money(x["sales"])).font(.subheadline.weight(.bold)).monospacedDigit()
                             }
                             HStack(spacing: 4) {
-                                Text("\(shortNumber(x["qty"].double)) \(x["unit"].string) · تكلفة \(money(x["cost"])) · ربح")
+                                Text(L("\(shortNumber(x["qty"].double)) \(x["unit"].string) · تكلفة \(money(x["cost"])) · ربح"))
                                 Text(money(x["profit"])).foregroundStyle(x["profit"].double >= 0 ? Color.wsGood : Color.wsBad)
                                 if x["sales"].double > 0 { Text("· \(Int((x["profit"].double / x["sales"].double * 100).rounded()))%") }
                             }
@@ -101,19 +101,19 @@ struct WSReportView: View {
                         }
                         .padding(.vertical, 3)
                     }
-                } header: { Text("الأصناف") } footer: { Text("مبيعات الأصناف قبل الخصم والتوصيل.") }
+                } header: { Text(L("الأصناف")) } footer: { Text(L("مبيعات الأصناف قبل الخصم والتوصيل.")) }
                 .wsRows()
             }
         }
         .listStyle(.insetGrouped)
         .wsListStyle()
-        .navigationTitle("التقرير")
+        .navigationTitle(L("التقرير"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Color.wsBG, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { Task { await shareCSV() } } label: {
-                    if making { ProgressView() } else { Label("إكسل", systemImage: "square.and.arrow.up") }
+                    if making { ProgressView() } else { Label(L("إكسل"), systemImage: "square.and.arrow.up") }
                 }
                 .disabled(making)
             }

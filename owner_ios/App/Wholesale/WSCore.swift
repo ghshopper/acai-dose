@@ -45,8 +45,8 @@ let kWSErrors: [String: String] = [
     "not_empty": "فيه بيانات من قبل",
 ]
 func wsErr(_ e: Error) -> String {
-    if let a = e as? APIError, let t = kWSErrors[a.code] { return t }
-    return errText(e)
+    if let a = e as? APIError, let t = kWSErrors[a.code] { return L(t) }
+    return L(errText(e))
 }
 
 final class WSAPI {
@@ -102,10 +102,10 @@ final class WSAPI {
 
 func wsStateText(_ s: String) -> String {
     switch s {
-    case "paid": return "مدفوعة"
-    case "partial": return "مدفوعة جزئياً"
-    case "void": return "ملغية"
-    default: return "آجل"
+    case "paid": return L("مدفوعة")
+    case "partial": return L("مدفوعة جزئياً")
+    case "void": return L("ملغية")
+    default: return L("آجل")
     }
 }
 func wsStateColor(_ s: String) -> Color {
@@ -117,23 +117,23 @@ func wsStateColor(_ s: String) -> Color {
 }
 func wsDeliveryText(_ s: String) -> String {
     switch s {
-    case "delivered": return "انوصلت"
-    case "out": return "في الطريق"
-    default: return "ما انوصلت"
+    case "delivered": return L("انوصلت")
+    case "out": return L("في الطريق")
+    default: return L("ما انوصلت")
     }
 }
 func wsPurchaseStateText(_ s: String) -> String {
     switch s {
-    case "received": return "وصلت"
-    case "transit": return "في الطريق"
-    default: return "مطلوبة"
+    case "received": return L("وصلت")
+    case "transit": return L("في الطريق")
+    default: return L("مطلوبة")
     }
 }
 func wsMethodText(_ m: String) -> String {
     switch m {
-    case "bank": return "تحويل"
-    case "cheque": return "شيك"
-    default: return "كاش"
+    case "bank": return L("تحويل")
+    case "cheque": return L("شيك")
+    default: return L("كاش")
     }
 }
 
@@ -154,11 +154,19 @@ private let wsDayOut: DateFormatter = {
     return f
 }()
 func wsDate(_ s: String) -> Date? { wsDayIn.date(from: s) }
-func wsDay(_ s: String) -> String { wsDate(s).map { wsDayOut.string(from: $0) } ?? s }
+private let wsDayOutEN: DateFormatter = {
+    let f = DateFormatter()
+    f.calendar = Calendar(identifier: .gregorian)
+    f.locale = Locale(identifier: "en_GB")
+    f.timeZone = TimeZone(identifier: "Asia/Muscat")
+    f.dateFormat = "d MMM yyyy"
+    return f
+}()
+func wsDay(_ s: String) -> String { wsDate(s).map { (WSLang.english ? wsDayOutEN : wsDayOut).string(from: $0) } ?? s }
 
 /// "12.5" typed with Arabic digits or a comma still reads as a number.
 func wsNumber(_ s: String) -> Double? {
-    let map: [Character: Character] = ["٠": "0", "١": "1", "٢": "2", "٣": "3", "٤": "4", "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9", "٫": ".", ",": "."]
+    let map: [Character: Character] = [L("٠"): "0", L("١"): "1", L("٢"): "2", L("٣"): "3", L("٤"): "4", L("٥"): "5", L("٦"): "6", L("٧"): "7", L("٨"): "8", L("٩"): "9", L("٫"): ".", ",": "."]
     let t = String(s.trimmingCharacters(in: .whitespaces).map { map[$0] ?? $0 })
     return Double(t)
 }

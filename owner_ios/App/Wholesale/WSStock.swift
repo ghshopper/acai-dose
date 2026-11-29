@@ -14,7 +14,7 @@ struct WSInventoryView: View {
     var body: some View {
         List {
             Section {
-                WSSegment(options: [(0, "المخزون"), (1, "الشحنات"), (2, "التعديلات")], selection: $tab)
+                WSSegment(options: [(0, L("المخزون")), (1, L("الشحنات")), (2, L("التعديلات"))], selection: $tab)
                     .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets())
             }
             if tab == 0 { stockSection.wsRows() }
@@ -23,25 +23,25 @@ struct WSInventoryView: View {
         }
         .listStyle(.insetGrouped)
         .wsListStyle()
-        .navigationTitle("المخزون والشحنات")
+        .navigationTitle(L("المخزون والشحنات"))
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                NavigationLink { WSSuppliersView() } label: { Label("الموردين", systemImage: "banknote") }
+                NavigationLink { WSSuppliersView() } label: { Label(L("الموردين"), systemImage: "banknote") }
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button { newPurchase = true } label: { Label("شحنة جديدة", systemImage: "shippingbox") }
-                    Button { adjusting = true } label: { Label("تعديل المخزون", systemImage: "plusminus") }
+                    Button { newPurchase = true } label: { Label(L("شحنة جديدة"), systemImage: "shippingbox") }
+                    Button { adjusting = true } label: { Label(L("تعديل المخزون"), systemImage: "plusminus") }
                 } label: { Image(systemName: "plus.circle.fill").font(.title3) }
             }
         }
         .task { await load() }
         .refreshable { await load() }
-        .sheet(isPresented: $newPurchase) { WSPurchaseEditor(existing: nil, products: products, suppliers: suppliers) { toaster.show("انحفظت الشحنة"); Task { await load() } } }
+        .sheet(isPresented: $newPurchase) { WSPurchaseEditor(existing: nil, products: products, suppliers: suppliers) { toaster.show(L("انحفظت الشحنة")); Task { await load() } } }
         .sheet(item: Binding(get: { editPurchase.map { WSJItem(j: $0) } }, set: { editPurchase = $0?.j })) { it in
-            WSPurchaseEditor(existing: it.j, products: products, suppliers: suppliers) { toaster.show("انحفظت الشحنة"); Task { await load() } }
+            WSPurchaseEditor(existing: it.j, products: products, suppliers: suppliers) { toaster.show(L("انحفظت الشحنة")); Task { await load() } }
         }
-        .sheet(isPresented: $adjusting) { WSAdjustSheet(products: products) { toaster.show("انعدّل المخزون"); Task { await load() } } }
+        .sheet(isPresented: $adjusting) { WSAdjustSheet(products: products) { toaster.show(L("انعدّل المخزون")); Task { await load() } } }
     }
 
     private var suppliers: [String] {
@@ -55,7 +55,7 @@ struct WSInventoryView: View {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(p["name"].string).font(.subheadline.weight(.semibold)).lineLimit(2)
-                        Text("حد الطلب \(shortNumber(p["reorder_point"].double)) · التكلفة \(money(p["cost"]))")
+                        Text(L("حد الطلب \(shortNumber(p["reorder_point"].double)) · التكلفة \(money(p["cost"]))"))
                             .font(.caption).foregroundStyle(Color.wsSub).monospacedDigit()
                         let top = max(p["reorder_point"].double * 3, p["stock"].double, 1)
                         ThinBar(value: max(0, p["stock"].double) / top, color: wsStockColor(p), track: Color.wsField, height: 5)
@@ -71,13 +71,13 @@ struct WSInventoryView: View {
             }
         } footer: {
             let value = products.filter { $0["active"].bool }.reduce(0.0) { $0 + max(0, $1["stock"].double) * $1["cost"].double }
-            Text("قيمة المخزون بالتكلفة: \(money(value)) ر.ع. الكمية = الافتتاحي + الشحنات الواصلة − المباع + التعديلات.")
+            Text(L("قيمة المخزون بالتكلفة: \(money(value)) ر.ع. الكمية = الافتتاحي + الشحنات الواصلة − المباع + التعديلات."))
         }
     }
 
     private var purchasesSection: some View {
         Section {
-            if purchases.isEmpty { EmptyNote(text: "ما فيه شحنات", icon: "shippingbox").listRowBackground(Color.clear).listRowSeparator(.hidden) }
+            if purchases.isEmpty { EmptyNote(text: L("ما فيه شحنات"), icon: "shippingbox").listRowBackground(Color.clear).listRowSeparator(.hidden) }
             ForEach(purchases, id: \.self) { b in
                 Button { editPurchase = b } label: {
                     VStack(alignment: .leading, spacing: 4) {
@@ -91,9 +91,9 @@ struct WSInventoryView: View {
                         }
                         Text(b["product"].string).font(.subheadline).lineLimit(1)
                         HStack {
-                            Text("\(shortNumber(b["qty"].double)) · باقي \(shortNumber(b["remaining"].double))").font(.caption.weight(.semibold))
+                            Text(L("\(shortNumber(b["qty"].double)) · باقي \(shortNumber(b["remaining"].double))")).font(.caption.weight(.semibold))
                             Spacer()
-                            Text("الكلفة \(money(b["landed_cost"])) للحبة · \(money(b["total_cost"])) ر.ع").font(.caption).foregroundStyle(Color.wsSub).monospacedDigit()
+                            Text(L("الكلفة \(money(b["landed_cost"])) للحبة · \(money(b["total_cost"])) ر.ع")).font(.caption).foregroundStyle(Color.wsSub).monospacedDigit()
                         }
                         if b["qty"].double > 0 {
                             ThinBar(value: b["sold"].double / b["qty"].double, color: .wsPri, track: Color.wsField)
@@ -105,16 +105,16 @@ struct WSInventoryView: View {
                 .buttonStyle(.plain)
                 .swipeActions {
                     if b["sold"].double <= 0 {
-                        Button(role: .destructive) { Task { await deletePurchase(b["id"].int) } } label: { Label("حذف", systemImage: "trash") }
+                        Button(role: .destructive) { Task { await deletePurchase(b["id"].int) } } label: { Label(L("حذف"), systemImage: "trash") }
                     }
                 }
             }
-        } footer: { Text("الشحنة الواصلة تزيد المخزون، وتكلفتها مع الشحن تصير تكلفة الصنف.") }
+        } footer: { Text(L("الشحنة الواصلة تزيد المخزون، وتكلفتها مع الشحن تصير تكلفة الصنف.")) }
     }
 
     private var adjustmentsSection: some View {
         Section {
-            if adjustments.isEmpty { EmptyNote(text: "ما فيه تعديلات", icon: "plusminus").listRowBackground(Color.clear).listRowSeparator(.hidden) }
+            if adjustments.isEmpty { EmptyNote(text: L("ما فيه تعديلات"), icon: "plusminus").listRowBackground(Color.clear).listRowSeparator(.hidden) }
             ForEach(adjustments, id: \.self) { a in
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -127,7 +127,7 @@ struct WSInventoryView: View {
                         .environment(\.layoutDirection, .leftToRight)
                 }
                 .swipeActions {
-                    Button(role: .destructive) { Task { await deleteAdjustment(a["id"].int) } } label: { Label("حذف", systemImage: "trash") }
+                    Button(role: .destructive) { Task { await deleteAdjustment(a["id"].int) } } label: { Label(L("حذف"), systemImage: "trash") }
                 }
             }
         }
@@ -145,11 +145,11 @@ struct WSInventoryView: View {
     }
 
     private func deletePurchase(_ id: Int) async {
-        do { try await WSAPI.shared.post("purchase_delete", ["id": id]); toaster.show("انحذفت الشحنة"); await load() }
+        do { try await WSAPI.shared.post("purchase_delete", ["id": id]); toaster.show(L("انحذفت الشحنة")); await load() }
         catch { toaster.show(wsErr(error), ok: false) }
     }
     private func deleteAdjustment(_ id: Int) async {
-        do { try await WSAPI.shared.post("adjust_delete", ["id": id]); toaster.show("انحذف التعديل"); await load() }
+        do { try await WSAPI.shared.post("adjust_delete", ["id": id]); toaster.show(L("انحذف التعديل")); await load() }
         catch { toaster.show(wsErr(error), ok: false) }
     }
 }
@@ -181,13 +181,13 @@ struct WSPurchaseEditor: View {
     private var total: Double { q * (wsNumber(unitCost) ?? 0) + (wsNumber(shipping) ?? 0) }
     private var landed: Double { q > 0 ? total / q : 0 }
     private var product: J? { products.first { $0["id"].int == productId } }
-    private let steps = [("pending", "مطلوبة"), ("transit", "في الطريق"), ("received", "وصلت")]
+    private let steps = [("pending", L("مطلوبة")), ("transit", L("في الطريق")), ("received", L("وصلت"))]
 
     var body: some View {
-        WSSheetScaffold(title: existing == nil ? "شحنة جديدة" : "عدّل الشحنة", sub: existing?["number"].string ?? "", onCancel: { dismiss() }) { VStack(spacing: 0) {
+        WSSheetScaffold(title: existing == nil ? L("شحنة جديدة") : L("عدّل الشحنة"), sub: existing?["number"].string ?? "", onCancel: { dismiss() }) { VStack(spacing: 0) {
             ScrollView {
                 VStack(spacing: 14) {
-                    WSCaption("الصنف")
+                    WSCaption(L("الصنف"))
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                         ForEach(products.filter { $0["active"].bool || $0["id"].int == productId }, id: \.self) { p in
                             let on = p["id"].int == productId
@@ -196,7 +196,7 @@ struct WSPurchaseEditor: View {
                                     Text(p["name"].string).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                     HStack(spacing: 4) {
-                                        Text("عندك").foregroundStyle(Color.wsSub)
+                                        Text(L("عندك")).foregroundStyle(Color.wsSub)
                                         Text(shortNumber(p["stock"].double)).monospacedDigit().fontWeight(.semibold).foregroundStyle(wsStockColor(p))
                                     }
                                     .font(.caption)
@@ -213,13 +213,13 @@ struct WSPurchaseEditor: View {
                     statusCard
 
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                        WSNumberTile(title: "الكمية", value: $qty, unit: product?["unit"].string ?? "حبة")
-                        WSNumberTile(title: "سعر الحبة", value: $unitCost, unit: "ر.ع")
+                        WSNumberTile(title: L("الكمية"), value: $qty, unit: product?["unit"].string ?? L("حبة"))
+                        WSNumberTile(title: L("سعر الحبة"), value: $unitCost, unit: L("ر.ع"))
                     }
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("تكلفة الشحن (كاملة)").font(.caption).foregroundStyle(Color.wsSub)
-                            Text("جمارك، نقل، تخليص").font(.caption2).foregroundStyle(Color.wsSub)
+                            Text(L("تكلفة الشحن (كاملة)")).font(.caption).foregroundStyle(Color.wsSub)
+                            Text(L("جمارك، نقل، تخليص")).font(.caption2).foregroundStyle(Color.wsSub)
                         }
                         Spacer()
                         TextField("0", text: $shipping).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
@@ -230,13 +230,13 @@ struct WSPurchaseEditor: View {
                     heroCard
 
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("المورد").font(.footnote).foregroundStyle(Color.wsSub)
-                        TextField("اسم المورد", text: $supplier).wsWell()
+                        Text(L("المورد")).font(.footnote).foregroundStyle(Color.wsSub)
+                        TextField(L("اسم المورد"), text: $supplier).wsWell()
                         let others = suppliers.filter { $0 != supplier }.prefix(4)
                         if !others.isEmpty {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 6) {
-                                    Text("قبل:").font(.caption).foregroundStyle(Color.wsSub)
+                                    Text(L("قبل:")).font(.caption).foregroundStyle(Color.wsSub)
                                     ForEach(Array(others), id: \.self) { name in WSChip(text: name) { supplier = name } }
                                 }
                             }
@@ -244,13 +244,13 @@ struct WSPurchaseEditor: View {
                         Rectangle().fill(Color.wsLine).frame(height: 1)
                         HStack(spacing: 10) {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("التاريخ").font(.caption2).foregroundStyle(Color.wsSub)
+                                Text(L("التاريخ")).font(.caption2).foregroundStyle(Color.wsSub)
                                 DatePicker("", selection: $date, displayedComponents: .date).labelsHidden()
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("مرجع المورد").font(.caption2).foregroundStyle(Color.wsSub)
-                                TextField("اختياري", text: $ref).padding(.horizontal, 10).frame(height: 34)
+                                Text(L("مرجع المورد")).font(.caption2).foregroundStyle(Color.wsSub)
+                                TextField(L("اختياري"), text: $ref).padding(.horizontal, 10).frame(height: 34)
                                     .background(Color.wsField, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -264,7 +264,7 @@ struct WSPurchaseEditor: View {
             }
             .scrollDismissesKeyboard(.interactively)
             WSBottomBar {
-                WSMainButton(title: q > 0 ? "احفظ الشحنة · \(shortNumber(q)) \(product?["unit"].string ?? "حبة")" : "احفظ الشحنة",
+                WSMainButton(title: q > 0 ? L("احفظ الشحنة · \(shortNumber(q)) \(product?["unit"].string ?? "حبة")") : L("احفظ الشحنة"),
                              busy: busy, enabled: productId > 0 && q > 0) { Task { await save() } }
             }
         } }
@@ -310,7 +310,7 @@ struct WSPurchaseEditor: View {
                     .buttonStyle(.plain)
                 }
             }
-            Text(status == "received" ? "تنضاف للمخزون، وتكلفتها تصير تكلفة الصنف" : "ما تنضاف للمخزون إلا لما تختار «وصلت»")
+            Text(status == "received" ? L("تنضاف للمخزون، وتكلفتها تصير تكلفة الصنف") : L("ما تنضاف للمخزون إلا لما تختار «وصلت»"))
                 .font(.caption).foregroundStyle(Color.wsSub).multilineTextAlignment(.center)
         }
         .wsCard(16)
@@ -318,17 +318,17 @@ struct WSPurchaseEditor: View {
 
     private var heroCard: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("الكلفة الحقيقية للحبة مع الشحن").font(.subheadline).opacity(0.8)
+            Text(L("الكلفة الحقيقية للحبة مع الشحن")).font(.subheadline).opacity(0.8)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(money(landed)).font(.system(size: 34, weight: .bold, design: .rounded)).monospacedDigit()
-                Text("ر.ع").font(.subheadline).opacity(0.8)
+                Text(L("ر.ع")).font(.subheadline).opacity(0.8)
             }
             HStack(spacing: 10) {
-                heroChip("مجموع الشحنة", money(total))
+                heroChip(L("مجموع الشحنة"), money(total))
                 if let p = product, status == "received", q > 0 {
-                    heroChip("تكلفة الصنف", "\(money(p["cost"])) ← \(money(landed))")
+                    heroChip(L("تكلفة الصنف"), "\(money(p["cost"])) ← \(money(landed))")
                 } else {
-                    heroChip("الشحن للحبة", q > 0 ? money((wsNumber(shipping) ?? 0) / q) : "—")
+                    heroChip(L("الشحن للحبة"), q > 0 ? money((wsNumber(shipping) ?? 0) / q) : "—")
                 }
             }
             .padding(.top, 8)
@@ -378,19 +378,19 @@ struct WSAdjustSheet: View {
     @State private var err = ""
 
     var body: some View {
-        WSFormSheet(title: "تعديل المخزون", busy: busy, err: err,
+        WSFormSheet(title: L("تعديل المخزون"), busy: busy, err: err,
                   canSave: productId > 0 && (wsNumber(qty) ?? 0) > 0 && !reason.trimmingCharacters(in: .whitespaces).isEmpty, onSave: { Task { await save() } }) {
             Section {
-                Picker("الصنف", selection: $productId) {
-                    Text("اختار…").tag(0)
+                Picker(L("الصنف"), selection: $productId) {
+                    Text(L("اختار…")).tag(0)
                     ForEach(products.filter { $0["active"].bool }, id: \.self) { p in Text(p["name"].string).tag(p["id"].int) }
                 }
                 if let p = products.first(where: { $0["id"].int == productId }) {
-                    HStack { Text("في النظام الحين").foregroundStyle(.secondary); Spacer(); Text("\(shortNumber(p["stock"].double)) \(p["unit"].string)").monospacedDigit() }
+                    HStack { Text(L("في النظام الحين")).foregroundStyle(.secondary); Spacer(); Text("\(shortNumber(p["stock"].double)) \(p["unit"].string)").monospacedDigit() }
                 }
-                WSSegment(options: [(false, "نقص −"), (true, "زيادة +")], selection: $add)
-                TextField("الكمية", text: $qty).keyboardType(.decimalPad)
-                TextField("السبب (تالف، جرد، عينة…)", text: $reason)
+                WSSegment(options: [(false, L("نقص −")), (true, L("زيادة +"))], selection: $add)
+                TextField(L("الكمية"), text: $qty).keyboardType(.decimalPad)
+                TextField(L("السبب (تالف، جرد، عينة…)"), text: $reason)
             }
         }
     }
@@ -420,15 +420,15 @@ struct WSProductsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
                                 Text(p["name"].string).font(.body.weight(.semibold)).lineLimit(2)
-                                if !p["active"].bool { Tag(text: "موقف", bg: Color.gray.opacity(0.2), fg: .gray) }
+                                if !p["active"].bool { Tag(text: L("موقف"), bg: Color.gray.opacity(0.2), fg: .gray) }
                             }
-                            Text("\(p["code"].string) · \(p["unit"].string) · التكلفة \(money(p["cost"]))").font(.caption).foregroundStyle(Color.wsSub)
+                            Text(L("\(p["code"].string) · \(p["unit"].string) · التكلفة \(money(p["cost"]))")).font(.caption).foregroundStyle(Color.wsSub)
                         }
                         Spacer()
                         VStack(alignment: .trailing, spacing: 1) {
                             Text(money(p["price"])).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Color.wsPri)
                             let margin = p["price"].double - p["cost"].double
-                            if p["cost"].double > 0 { Text("ربح \(money(margin))").font(.caption2).monospacedDigit().foregroundStyle(margin >= 0 ? Color.wsGood : Color.wsBad) }
+                            if p["cost"].double > 0 { Text(L("ربح \(money(margin))")).font(.caption2).monospacedDigit().foregroundStyle(margin >= 0 ? Color.wsGood : Color.wsBad) }
                         }
                     }
                     .contentShape(Rectangle())
@@ -439,13 +439,13 @@ struct WSProductsView: View {
         }
         .listStyle(.insetGrouped)
         .wsListStyle()
-        .navigationTitle("الأصناف")
+        .navigationTitle(L("الأصناف"))
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { adding = true } label: { Image(systemName: "plus.circle.fill").font(.title3) } } }
         .task { await load() }
         .refreshable { await load() }
-        .sheet(isPresented: $adding) { WSProductEditor(existing: nil) { toaster.show("انحفظ الصنف"); Task { await load() } } }
+        .sheet(isPresented: $adding) { WSProductEditor(existing: nil) { toaster.show(L("انحفظ الصنف")); Task { await load() } } }
         .sheet(item: Binding(get: { edit.map { WSJItem(j: $0) } }, set: { edit = $0?.j })) { it in
-            WSProductEditor(existing: it.j) { toaster.show("انحفظ الصنف"); Task { await load() } }
+            WSProductEditor(existing: it.j) { toaster.show(L("انحفظ الصنف")); Task { await load() } }
         }
     }
 
@@ -471,21 +471,21 @@ struct WSProductEditor: View {
     @State private var err = ""
 
     var body: some View {
-        WSFormSheet(title: existing == nil ? "صنف جديد" : "عدّل الصنف", busy: busy, err: err, canSave: !name.trimmingCharacters(in: .whitespaces).isEmpty, onSave: { Task { await save() } }) {
+        WSFormSheet(title: existing == nil ? L("صنف جديد") : L("عدّل الصنف"), busy: busy, err: err, canSave: !name.trimmingCharacters(in: .whitespaces).isEmpty, onSave: { Task { await save() } }) {
             Section {
-                TextField("اسم الصنف (يطلع في الفاتورة)", text: $name)
-                TextField("الكود (مثل AC-001)", text: $code).textInputAutocapitalization(.characters).environment(\.layoutDirection, .leftToRight)
-                TextField("الوحدة (مثل 5L Tub)", text: $unit)
+                TextField(L("اسم الصنف (يطلع في الفاتورة)"), text: $name)
+                TextField(L("الكود (مثل AC-001)"), text: $code).textInputAutocapitalization(.characters).environment(\.layoutDirection, .leftToRight)
+                TextField(L("الوحدة (مثل 5L Tub)"), text: $unit)
             }
             Section {
-                field("سعر الجملة", $price, "ر.ع")
-                field("التكلفة", $cost, "ر.ع")
-            } footer: { Text("التكلفة تتحدث لحالها لما تسجل شحنة واصلة.") }
+                field(L("سعر الجملة"), $price, L("ر.ع"))
+                field(L("التكلفة"), $cost, L("ر.ع"))
+            } footer: { Text(L("التكلفة تتحدث لحالها لما تسجل شحنة واصلة.")) }
             Section {
-                field("المخزون الافتتاحي", $start, unit)
-                field("حد إعادة الطلب", $reorder, unit)
-                if existing != nil { Toggle("صنف شغّال", isOn: $active) }
-            } footer: { Text("لما توصل الكمية لحد إعادة الطلب يطلع لك تنبيه.") }
+                field(L("المخزون الافتتاحي"), $start, unit)
+                field(L("حد إعادة الطلب"), $reorder, unit)
+                if existing != nil { Toggle(L("صنف شغّال"), isOn: $active) }
+            } footer: { Text(L("لما توصل الكمية لحد إعادة الطلب يطلع لك تنبيه.")) }
         }
         .onAppear {
             guard let e = existing else { return }
@@ -523,10 +523,10 @@ struct WSSettingsView: View {
     @State private var busy = false
 
     private let groups: [(String, [(String, String)])] = [
-        ("الشركة (تطلع فوق في الفاتورة)", [("brand", "اسم العلامة"), ("company", "اسم الشركة"), ("address", "العنوان"), ("cr_no", "السجل التجاري"), ("phone", "الهاتف"), ("website", "الموقع")]),
-        ("الدفع (يطلع تحت في الفاتورة)", [("bank_name", "اسم البنك"), ("bank_account", "رقم الحساب"), ("transfer_mobile", "رقم التحويل بالجوال")]),
-        ("الترقيم", [("prefix", "بادئة الرقم"), ("next_no", "رقم الفاتورة الجاية"), ("due_days", "أيام الاستحقاق (معلومة)")]),
-        ("آخر الفاتورة", [("footer", "جملة الشكر")]),
+        (L("الشركة (تطلع فوق في الفاتورة)"), [("brand", L("اسم العلامة")), ("company", L("اسم الشركة")), ("address", L("العنوان")), ("cr_no", L("السجل التجاري")), ("phone", L("الهاتف")), ("website", L("الموقع"))]),
+        (L("الدفع (يطلع تحت في الفاتورة)"), [("bank_name", L("اسم البنك")), ("bank_account", L("رقم الحساب")), ("transfer_mobile", L("رقم التحويل بالجوال"))]),
+        (L("الترقيم"), [("prefix", L("بادئة الرقم")), ("next_no", L("رقم الفاتورة الجاية")), ("due_days", L("أيام الاستحقاق (معلومة)"))]),
+        (L("آخر الفاتورة"), [("footer", L("جملة الشكر"))]),
     ]
 
     var body: some View {
@@ -534,6 +534,7 @@ struct WSSettingsView: View {
             if !loaded {
                 Section { HStack { Spacer(); ProgressView(); Spacer() } }
             } else {
+                Section { WSLanguagePicker().listRowBackground(Color.clear).listRowInsets(EdgeInsets()) } header: { Text(L("اللغة") + " · Language") }
                 ForEach(groups.indices, id: \.self) { gi in
                     let g = groups[gi]
                     Section(g.0) {
@@ -551,17 +552,17 @@ struct WSSettingsView: View {
                 }
                 if isAdmin {
                     Section {
-                        WSMainButton(title: "احفظ", busy: busy) { Task { await save() } }
+                        WSMainButton(title: L("احفظ"), busy: busy) { Task { await save() } }
                             .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets())
-                    } footer: { Text("رقم الفاتورة الجاية لازم يكون أكبر من آخر رقم مستخدم.") }
+                    } footer: { Text(L("رقم الفاتورة الجاية لازم يكون أكبر من آخر رقم مستخدم.")) }
                 } else {
-                    Section { Text("صاحب المحل بس يقدر يغير الإعدادات.").foregroundStyle(Color.wsSub) }.wsRows()
+                    Section { Text(L("صاحب المحل بس يقدر يغير الإعدادات.")).foregroundStyle(Color.wsSub) }.wsRows()
                 }
             }
         }
         .wsListStyle()
         .wsKeyboardDone()
-        .navigationTitle("إعدادات الجملة")
+        .navigationTitle(L("إعدادات الجملة"))
         .task { await load() }
     }
 
@@ -579,7 +580,7 @@ struct WSSettingsView: View {
         defer { busy = false }
         do {
             _ = try await WSAPI.shared.post("settings_save", s)
-            toaster.show("انحفظت الإعدادات")
+            toaster.show(L("انحفظت الإعدادات"))
             await load()
         } catch { toaster.show(wsErr(error), ok: false) }
     }
@@ -605,30 +606,30 @@ struct WSUsersView: View {
                                 .frame(width: 38, height: 38).background(Color.wsPriSoft, in: Circle())
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(u["username"].string).font(.body.weight(.semibold)).environment(\.layoutDirection, .leftToRight)
-                                Text(u["role"].string == "admin" ? "صاحب المحل (كل شي)" : "موظف الجملة").font(.caption).foregroundStyle(Color.wsSub)
+                                Text(u["role"].string == "admin" ? L("صاحب المحل (كل شي)") : L("موظف الجملة")).font(.caption).foregroundStyle(Color.wsSub)
                             }
                             Spacer()
-                            if u["id"].int == me { Tag(text: "أنت") }
-                            if !u["active"].bool { Tag(text: "موقف", bg: Color.gray.opacity(0.2), fg: .gray) }
+                            if u["id"].int == me { Tag(text: L("أنت")) }
+                            if !u["active"].bool { Tag(text: L("موقف"), bg: Color.gray.opacity(0.2), fg: .gray) }
                         }
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
             } footer: {
-                Text("الموظف يفتح تطبيق أساي دوز، ويختار «الجملة» فوق في صفحة الدخول، ويدخل باسمه وكلمة سره. أو من الموقع order.acaiee.com/wholesale. ما يقدر يشوف مبيعات المحلات ولا يغير الإعدادات.")
+                Text(L("الموظف يفتح تطبيق أساي دوز، ويختار «الجملة» فوق في صفحة الدخول، ويدخل باسمه وكلمة سره. أو من الموقع order.acaiee.com/wholesale. ما يقدر يشوف مبيعات المحلات ولا يغير الإعدادات."))
             }
             .wsRows()
         }
         .listStyle(.insetGrouped)
         .wsListStyle()
-        .navigationTitle("حسابات الموظفين")
+        .navigationTitle(L("حسابات الموظفين"))
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { adding = true } label: { Image(systemName: "person.badge.plus") } } }
         .task { await load() }
         .refreshable { await load() }
-        .sheet(isPresented: $adding) { WSUserEditor(existing: nil, isMe: false) { toaster.show("انضاف الحساب"); Task { await load() } } }
+        .sheet(isPresented: $adding) { WSUserEditor(existing: nil, isMe: false) { toaster.show(L("انضاف الحساب")); Task { await load() } } }
         .sheet(item: Binding(get: { edit.map { WSJItem(j: $0) } }, set: { edit = $0?.j })) { it in
-            WSUserEditor(existing: it.j, isMe: it.j["id"].int == me) { toaster.show("انحفظ"); Task { await load() } }
+            WSUserEditor(existing: it.j, isMe: it.j["id"].int == me) { toaster.show(L("انحفظ")); Task { await load() } }
         }
     }
 
@@ -659,18 +660,18 @@ struct WSUserEditor: View {
     }
 
     var body: some View {
-        WSFormSheet(title: existing == nil ? "حساب موظف جديد" : "عدّل الحساب", busy: busy, err: err, canSave: canSave, onSave: { Task { await save() } }) {
+        WSFormSheet(title: existing == nil ? L("حساب موظف جديد") : L("عدّل الحساب"), busy: busy, err: err, canSave: canSave, onSave: { Task { await save() } }) {
             Section {
-                TextField("اسم المستخدم (إنجليزي)", text: $username)
+                TextField(L("اسم المستخدم (إنجليزي)"), text: $username)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .environment(\.layoutDirection, .leftToRight).multilineTextAlignment(.leading)
-                SecureField(existing == nil ? "كلمة السر (٦ حروف أو أكثر)" : "كلمة سر جديدة (اتركها فاضية إذا ما تبي تغيرها)", text: $password)
-            } footer: { Text("أعطِ الموظف اسم المستخدم وكلمة السر. تغيير كلمة السر يطلّعه من كل الأجهزة.") }
+                SecureField(existing == nil ? L("كلمة السر (٦ حروف أو أكثر)") : L("كلمة سر جديدة (اتركها فاضية إذا ما تبي تغيرها)"), text: $password)
+            } footer: { Text(L("أعطِ الموظف اسم المستخدم وكلمة السر. تغيير كلمة السر يطلّعه من كل الأجهزة.")) }
             if !isMe {
                 Section {
-                    Toggle("صلاحيات صاحب المحل (الإعدادات والحسابات)", isOn: $admin)
-                    if existing != nil { Toggle("الحساب شغّال", isOn: $active) }
-                    if existing != nil { Button("احذف الحساب", role: .destructive) { askDelete = true } }
+                    Toggle(L("صلاحيات صاحب المحل (الإعدادات والحسابات)"), isOn: $admin)
+                    if existing != nil { Toggle(L("الحساب شغّال"), isOn: $active) }
+                    if existing != nil { Button(L("احذف الحساب"), role: .destructive) { askDelete = true } }
                 }
             }
         }
@@ -678,9 +679,9 @@ struct WSUserEditor: View {
             guard let e = existing else { return }
             username = e["username"].string; admin = e["role"].string == "admin"; active = e["active"].bool
         }
-        .confirmationDialog("تحذف الحساب؟", isPresented: $askDelete, titleVisibility: .visible) {
-            Button("احذف", role: .destructive) { Task { await delete() } }
-            Button("رجوع", role: .cancel) {}
+        .confirmationDialog(L("تحذف الحساب؟"), isPresented: $askDelete, titleVisibility: .visible) {
+            Button(L("احذف"), role: .destructive) { Task { await delete() } }
+            Button(L("رجوع"), role: .cancel) {}
         }
     }
 

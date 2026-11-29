@@ -25,24 +25,24 @@ struct WSCustomersView: View {
                 if owed > 0 {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("المجموع على الزباين").font(.subheadline).foregroundStyle(Color.wsHeroText.opacity(0.8))
-                            Text("\(all.filter { $0["balance"].double > 0.0005 }.count) زبون عليهم").font(.caption).foregroundStyle(Color.wsHeroText.opacity(0.7))
+                            Text(L("المجموع على الزباين")).font(.subheadline).foregroundStyle(Color.wsHeroText.opacity(0.8))
+                            Text(L("\(all.filter { $0["balance"].double > 0.0005 }.count) زبون عليهم")).font(.caption).foregroundStyle(Color.wsHeroText.opacity(0.7))
                         }
                         Spacer()
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text(money(owed)).font(.system(size: 26, weight: .bold, design: .rounded)).monospacedDigit()
-                            Text("ر.ع").font(.caption).opacity(0.8)
+                            Text(L("ر.ع")).font(.caption).opacity(0.8)
                         }
                         .foregroundStyle(Color.wsHeroText)
                     }
                     .padding(16).background(Color.wsHero, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                     .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 10, trailing: 0))
                 }
-                WSSegment(options: [(false, "الكل"), (true, "عليهم فلوس")], selection: $owingOnly)
+                WSSegment(options: [(false, L("الكل")), (true, L("عليهم فلوس"))], selection: $owingOnly)
                     .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets())
             }
             Section {
-                if loaded && list.isEmpty { EmptyNote(text: "ما فيه زباين", icon: "person.2").listRowBackground(Color.clear).listRowSeparator(.hidden) }
+                if loaded && list.isEmpty { EmptyNote(text: L("ما فيه زباين"), icon: "person.2").listRowBackground(Color.clear).listRowSeparator(.hidden) }
                 ForEach(list, id: \.self) { c in
                     NavigationLink { WSCustomerDetail(customerId: c["id"].int) } label: { row(c) }
                 }
@@ -51,12 +51,12 @@ struct WSCustomersView: View {
         }
         .listStyle(.insetGrouped)
         .wsListStyle()
-        .navigationTitle("الزباين")
-        .searchable(text: $q, prompt: "الاسم أو الرقم")
+        .navigationTitle(L("الزباين"))
+        .searchable(text: $q, prompt: L("الاسم أو الرقم"))
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { adding = true } label: { Image(systemName: "person.badge.plus") } } }
         .task { await load() }
         .refreshable { await load() }
-        .sheet(isPresented: $adding) { WSCustomerEditor(existing: nil) { _ in toaster.show("انضاف الزبون"); Task { await load() } } }
+        .sheet(isPresented: $adding) { WSCustomerEditor(existing: nil) { _ in toaster.show(L("انضاف الزبون")); Task { await load() } } }
     }
 
     private func load() async {
@@ -71,7 +71,7 @@ struct WSCustomersView: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    if !c["active"].bool { Tag(text: "موقف", bg: Color.gray.opacity(0.2), fg: .gray) }
+                    if !c["active"].bool { Tag(text: L("موقف"), bg: Color.gray.opacity(0.2), fg: .gray) }
                 }
                 if !c["phone"].string.isEmpty { Text(c["phone"].string).font(.caption).foregroundStyle(Color.wsSub).environment(\.layoutDirection, .leftToRight) }
             }
@@ -79,7 +79,7 @@ struct WSCustomersView: View {
             let b = c["balance"].double
             VStack(alignment: .trailing, spacing: 1) {
                 Text(money(abs(b))).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(b > 0.0005 ? Color.wsWarn : (b < -0.0005 ? Color.wsGood : Color.wsSub))
-                Text(abs(b) < 0.0005 ? "صافي" : (b < 0 ? "له" : "عليه")).font(.caption2).foregroundStyle(Color.wsSub)
+                Text(abs(b) < 0.0005 ? L("صافي") : (b < 0 ? L("له") : L("عليه"))).font(.caption2).foregroundStyle(Color.wsSub)
             }
         }
         .padding(.vertical, 2)
@@ -123,10 +123,10 @@ struct WSCustomerDetail: View {
                             }
                         }
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(abs(c["balance"].double) < 0.0005 ? "الحساب صافي" : (c["balance"].double < 0 ? "له عندك" : "عليه")).font(.subheadline).opacity(0.8)
+                            Text(abs(c["balance"].double) < 0.0005 ? L("الحساب صافي") : (c["balance"].double < 0 ? L("له عندك") : L("عليه"))).font(.subheadline).opacity(0.8)
                             HStack(alignment: .firstTextBaseline, spacing: 5) {
                                 Text(money(abs(c["balance"].double))).font(.system(size: 36, weight: .bold, design: .rounded)).monospacedDigit()
-                                Text("ر.ع").font(.subheadline).opacity(0.8)
+                                Text(L("ر.ع")).font(.subheadline).opacity(0.8)
                             }
                         }
                     }
@@ -135,58 +135,58 @@ struct WSCustomerDetail: View {
                     .background(Color.wsHero, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                     .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets())
                     HStack(spacing: 8) {
-                        action("doc.badge.plus", "فاتورة") { newInvoice = true }
-                        action("banknote", "دفعة") { paying = true }
+                        action("doc.badge.plus", L("فاتورة")) { newInvoice = true }
+                        action("banknote", L("دفعة")) { paying = true }
                         if !c["phone"].string.isEmpty {
-                            action("message.fill", "واتساب") {
-                                openURL(waLink(c["phone"].string, text: "السلام عليكم، رصيد حسابكم عندنا: \(money(c["balance"])) ر.ع"))
+                            action("message.fill", L("واتساب")) {
+                                openURL(waLink(c["phone"].string, text: L("السلام عليكم، رصيد حسابكم عندنا: \(money(c["balance"])) ر.ع")))
                             }
                         }
-                        action("pencil", "تعديل") { editing = true }
+                        action("pencil", L("تعديل")) { editing = true }
                     }
                     .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 0, trailing: 0))
                 }
 
                 Section {
-                    Toggle("فترة محددة", isOn: $limited)
+                    Toggle(L("فترة محددة"), isOn: $limited)
                     if limited {
-                        DatePicker("من", selection: $from, displayedComponents: .date)
-                        DatePicker("إلى", selection: $to, in: from..., displayedComponents: .date)
+                        DatePicker(L("من"), selection: $from, displayedComponents: .date)
+                        DatePicker(L("إلى"), selection: $to, in: from..., displayedComponents: .date)
                     }
                     Button { Task { await shareStatement() } } label: {
                         HStack {
-                            Label("شارك كشف الحساب PDF", systemImage: "square.and.arrow.up")
+                            Label(L("شارك كشف الحساب PDF"), systemImage: "square.and.arrow.up")
                             Spacer()
                             if making { ProgressView() }
                         }
                     }
                     .disabled(making)
-                } header: { Text("كشف الحساب") }
+                } header: { Text(L("كشف الحساب")) }
                 .wsRows()
 
                 Section {
-                    row("رصيد سابق", "", money(st["opening"]), bold: true)
+                    row(L("رصيد سابق"), "", money(st["opening"]), bold: true)
                     ForEach(st["rows"].array, id: \.self) { r in
                         if r["kind"].string == "invoice" {
                             Button { openInvoice = WSInvoiceRef(id: r["invoice_id"].int) } label: {
-                                row("فاتورة \(r["ref"].string)", wsDay(r["date"].string), "+ \(money(r["debit"]))", balance: money(r["balance"]))
+                                row(L("فاتورة \(r["ref"].string)"), wsDay(r["date"].string), "+ \(money(r["debit"]))", balance: money(r["balance"]))
                             }
                             .buttonStyle(.plain)
                         } else {
                             let refText: String = r["ref"].string.isEmpty ? "" : " (\(r["ref"].string))"
-                            row("دفعة · \(wsMethodText(r["method"].string))\(refText)",
+                            row(L("دفعة · \(wsMethodText(r["method"].string))\(refText)"),
                                 wsDay(r["date"].string), "− \(money(r["credit"]))", balance: money(r["balance"]), good: true)
                         }
                     }
-                    row("الرصيد الحين", "", money(st["closing"]), bold: true)
+                    row(L("الرصيد الحين"), "", money(st["closing"]), bold: true)
                 } header: {
-                    Text("الحركات")
+                    Text(L("الحركات"))
                 } footer: {
-                    Text("المجموع: فواتير \(money(st["debit"])) · دفعات \(money(st["credit"]))")
+                    Text(L("المجموع: فواتير \(money(st["debit"])) · دفعات \(money(st["credit"]))"))
                 }
                 .wsRows()
 
-                if !c["notes"].string.isEmpty { Section("ملاحظات") { Text(c["notes"].string) }.wsRows() }
+                if !c["notes"].string.isEmpty { Section(L("ملاحظات")) { Text(c["notes"].string) }.wsRows() }
             }
         }
         .listStyle(.insetGrouped)
@@ -197,14 +197,14 @@ struct WSCustomerDetail: View {
         .task(id: "\(limited)\(ymd(from))\(ymd(to))") { await load() }
         .refreshable { await load() }
         .sheet(isPresented: $editing) {
-            WSCustomerEditor(existing: c, onDeleted: { dismiss() }) { _ in toaster.show("انحفظ"); Task { await load() } }
+            WSCustomerEditor(existing: c, onDeleted: { dismiss() }) { _ in toaster.show(L("انحفظ")); Task { await load() } }
         }
         .sheet(isPresented: $paying) {
-            WSPaymentSheet(customerId: customerId) { toaster.show("انسجلت الدفعة"); Task { await load() } }
+            WSPaymentSheet(customerId: customerId) { toaster.show(L("انسجلت الدفعة")); Task { await load() } }
         }
         .sheet(isPresented: $newInvoice) {
             WSInvoiceEditor(existing: nil, presetCustomer: customerId) { id, share in
-                toaster.show("انحفظت الفاتورة")
+                toaster.show(L("انحفظت الفاتورة"))
                 Task { @MainActor in await load(); try? await Task.sleep(for: .milliseconds(650)); openInvoice = WSInvoiceRef(id: id, share: share) }
             }
         }
@@ -231,7 +231,7 @@ struct WSCustomerDetail: View {
             let r = try await WSAPI.shared.get("statement", q)
             let name = "Statement - \(st["customer"]["name"].string)"
             if let url = await WSPDF.make(html: r["html"].string, name: name) { share = WSShareItem(url: url) }
-            else { toaster.show("ما قدرت أسوي الـ PDF", ok: false) }
+            else { toaster.show(L("ما قدرت أسوي الـ PDF"), ok: false) }
         } catch { toaster.show(wsErr(error), ok: false) }
     }
 
@@ -283,26 +283,26 @@ struct WSCustomerEditor: View {
     @State private var askDelete = false
 
     var body: some View {
-        WSFormSheet(title: existing == nil ? "زبون جديد" : "عدّل الزبون", busy: busy, err: err, canSave: !name.trimmingCharacters(in: .whitespaces).isEmpty, onSave: { Task { await save() } }) {
+        WSFormSheet(title: existing == nil ? L("زبون جديد") : L("عدّل الزبون"), busy: busy, err: err, canSave: !name.trimmingCharacters(in: .whitespaces).isEmpty, onSave: { Task { await save() } }) {
             Section {
-                TextField("اسم الزبون أو المحل", text: $name)
-                TextField("رقم الجوال", text: $phone).keyboardType(.phonePad)
-                TextField("العنوان أو الموقع", text: $address)
-                TextField("السجل التجاري (اختياري)", text: $cr)
+                TextField(L("اسم الزبون أو المحل"), text: $name)
+                TextField(L("رقم الجوال"), text: $phone).keyboardType(.phonePad)
+                TextField(L("العنوان أو الموقع"), text: $address)
+                TextField(L("السجل التجاري (اختياري)"), text: $cr)
             }
             Section {
                 HStack {
-                    Text("رصيد سابق").foregroundStyle(.secondary)
+                    Text(L("رصيد سابق")).foregroundStyle(.secondary)
                     TextField("0", text: $opening).keyboardType(.numbersAndPunctuation).multilineTextAlignment(.trailing)
-                    Text("ر.ع").foregroundStyle(.secondary)
+                    Text(L("ر.ع")).foregroundStyle(.secondary)
                 }
-                TextField("ملاحظات", text: $notes, axis: .vertical).lineLimit(1...4)
-            } footer: { Text("الرصيد السابق: اللي عليه من قبل هذا النظام. اكتبه بالسالب (مثل ‎-5‎) إذا هو اللي له عندك.") }
+                TextField(L("ملاحظات"), text: $notes, axis: .vertical).lineLimit(1...4)
+            } footer: { Text(L("الرصيد السابق: اللي عليه من قبل هذا النظام. اكتبه بالسالب (مثل ‎-5‎) إذا هو اللي له عندك.")) }
             if existing != nil {
                 Section {
-                    Toggle("زبون شغّال", isOn: $active)
-                    Button("احذف الزبون", role: .destructive) { askDelete = true }
-                } footer: { Text("الزبون اللي عنده فواتير ما ينحذف، وقّفه بدال.") }
+                    Toggle(L("زبون شغّال"), isOn: $active)
+                    Button(L("احذف الزبون"), role: .destructive) { askDelete = true }
+                } footer: { Text(L("الزبون اللي عنده فواتير ما ينحذف، وقّفه بدال.")) }
             }
         }
         .onAppear {
@@ -311,9 +311,9 @@ struct WSCustomerEditor: View {
             notes = e["notes"].string; active = e["active"].bool
             opening = abs(e["opening_balance"].double) > 0.0005 ? shortNumber(e["opening_balance"].double) : ""
         }
-        .confirmationDialog("تحذف الزبون؟", isPresented: $askDelete, titleVisibility: .visible) {
-            Button("احذف", role: .destructive) { Task { await delete() } }
-            Button("رجوع", role: .cancel) {}
+        .confirmationDialog(L("تحذف الزبون؟"), isPresented: $askDelete, titleVisibility: .visible) {
+            Button(L("احذف"), role: .destructive) { Task { await delete() } }
+            Button(L("رجوع"), role: .cancel) {}
         }
     }
 
@@ -335,7 +335,7 @@ struct WSCustomerEditor: View {
         guard let e = existing else { return }
         do {
             try await WSAPI.shared.post("customer_delete", ["id": e["id"].int])
-            toaster.show("انحذف الزبون")
+            toaster.show(L("انحذف الزبون"))
             dismiss()
             onDeleted?()
         } catch { err = wsErr(error) }

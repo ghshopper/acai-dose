@@ -3,8 +3,27 @@ import SwiftUI
 /// The whole app for a wholesale employee: only wholesale, its own sign-in, and a way back to the shops' sign-in.
 struct WholesaleShell: View {
     let onExit: () -> Void
+    @AppStorage("ws_lang") private var lang = "ar"
     var body: some View {
         NavigationStack { WholesaleRoot(standalone: true, onExit: onExit) }
+            .wsLanguage(lang)
+    }
+}
+
+extension View {
+    /// Wholesale in English (left to right) or Arabic (right to left). Changing it rebuilds the screens in the new language.
+    func wsLanguage(_ lang: String) -> some View {
+        self.environment(\.layoutDirection, lang == "en" ? .leftToRight : .rightToLeft)
+            .environment(\.locale, Locale(identifier: lang == "en" ? "en_GB" : "ar_OM"))
+            .id(lang)
+    }
+}
+
+/// العربية | English
+struct WSLanguagePicker: View {
+    @AppStorage("ws_lang") private var lang = "ar"
+    var body: some View {
+        WSSegment(options: [("ar", "العربية"), ("en", "English")], selection: $lang)
     }
 }
 
@@ -12,6 +31,7 @@ struct WholesaleShell: View {
 struct WholesaleRoot: View {
     var standalone = false
     var onExit: (() -> Void)? = nil
+    @AppStorage("ws_lang") private var lang = "ar"
     @State private var signedIn = WSAPI.shared.signedIn
     @State private var tryingOwner = false
 
@@ -25,8 +45,11 @@ struct WholesaleRoot: View {
                 WSLoginView(standalone: standalone, onExit: onExit) { signedIn = true }
             }
         }
-        .navigationTitle("الجملة")
+        .navigationTitle(L("الجملة"))
         .navigationBarTitleDisplayMode(.inline)
+        .environment(\.layoutDirection, lang == "en" ? .leftToRight : .rightToLeft)
+        .environment(\.locale, Locale(identifier: lang == "en" ? "en_GB" : "ar_OM"))
+        .id(lang)
         .task {
             // The owner is already signed in to Açaí Dose: no second password needed
             guard !standalone, !signedIn, TokenStore.get(.acai) != nil else { return }
@@ -57,33 +80,34 @@ struct WSLoginView: View {
                     Image(systemName: "shippingbox.and.arrow.backward.fill")
                         .font(.system(size: 34, weight: .semibold)).foregroundStyle(Color.cream)
                         .frame(width: 76, height: 76).background(Color.wsHero, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    Text("الجملة").font(.title2.bold())
-                    Text("حساب الجملة منفصل، وما يشوف مبيعات أساي دوز ولا كرك دوز")
+                    Text(L("الجملة")).font(.title2.bold())
+                    Text(L("حساب الجملة منفصل، وما يشوف مبيعات أساي دوز ولا كرك دوز"))
                         .font(.subheadline).foregroundStyle(Color.wsSub).multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 8)
-                .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+                WSLanguagePicker().listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
             }
             Section {
-                TextField("اسم المستخدم", text: $user)
+                TextField(L("اسم المستخدم"), text: $user)
                     .textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
                     .environment(\.layoutDirection, .leftToRight).multilineTextAlignment(.leading)
-                SecureField("كلمة السر", text: $pass)
+                SecureField(L("كلمة السر"), text: $pass)
                     .textContentType(.password)
-            } header: { Text("دخول الجملة") } footer: {
-                Text("اسم المستخدم وكلمة السر يعطيك إياها صاحب المحل.")
+            } header: { Text(L("دخول الجملة")) } footer: {
+                Text(L("اسم المستخدم وكلمة السر يعطيك إياها صاحب المحل."))
             }
             .wsRows()
             if !err.isEmpty {
                 Section { Text(err).foregroundStyle(Color.wsBad).font(.subheadline.weight(.semibold)) }.wsRows()
             }
             Section {
-                WSMainButton(title: "دخول", busy: busy, enabled: !user.trimmingCharacters(in: .whitespaces).isEmpty && !pass.isEmpty) { Task { await go() } }
+                WSMainButton(title: L("دخول"), busy: busy, enabled: !user.trimmingCharacters(in: .whitespaces).isEmpty && !pass.isEmpty) { Task { await go() } }
                     .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets())
             }
             if standalone, let onExit {
                 Section {
-                    Button { onExit() } label: { Label("دخول المحلات (صاحب المحل)", systemImage: "building.2") }
+                    Button { onExit() } label: { Label(L("دخول المحلات (صاحب المحل)"), systemImage: "building.2") }
                 }
                 .wsRows()
             }
@@ -131,17 +155,17 @@ struct WSHome: View {
         List {
             Section {
                 hero.listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets())
-                WSMainButton(title: "＋  فاتورة جديدة") { newInvoice = true }
+                WSMainButton(title: L("＋  فاتورة جديدة")) { newInvoice = true }
                     .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0)).listRowBackground(Color.clear).listRowSeparator(.hidden)
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                    tile(.invoices, "doc.text.fill", "الفواتير", "\(d["month_count"].int) هالشهر")
-                    tile(.customers, "person.2.fill", "الزباين", d["pending"].array.isEmpty ? "الرصيد والكشف" : "\(d["pending"].array.count) عليهم")
-                    tile(.stock, "shippingbox.fill", "المخزون والشحنات", d["low_stock"].array.isEmpty ? "كله تمام" : "\(d["low_stock"].array.count) قرّب يخلص", warn: !d["low_stock"].array.isEmpty)
-                    tile(.suppliers, "banknote.fill", "الموردين", d["supplier_due"].isNull ? "فاتورة الشهر" : "عليك \(money(d["supplier_due"]["amount"]))", warn: !d["supplier_due"].isNull)
-                    tile(.products, "tag.fill", "الأصناف", "الأسعار والتكلفة")
-                    tile(.report, "chart.bar.xaxis", "التقرير الشهري", "الأفضل وإكسل")
-                    tile(.settings, "gearshape.fill", "الإعدادات", "الشركة والبنك")
-                    if isAdmin { tile(.users, "person.badge.key.fill", "حسابات الموظفين", "دخول الجملة") }
+                    tile(.invoices, "doc.text.fill", L("الفواتير"), L("\(d["month_count"].int) هالشهر"))
+                    tile(.customers, "person.2.fill", L("الزباين"), d["pending"].array.isEmpty ? L("الرصيد والكشف") : L("\(d["pending"].array.count) عليهم"))
+                    tile(.stock, "shippingbox.fill", L("المخزون والشحنات"), d["low_stock"].array.isEmpty ? L("كله تمام") : L("\(d["low_stock"].array.count) قرّب يخلص"), warn: !d["low_stock"].array.isEmpty)
+                    tile(.suppliers, "banknote.fill", L("الموردين"), d["supplier_due"].isNull ? L("فاتورة الشهر") : L("عليك \(money(d["supplier_due"]["amount"]))"), warn: !d["supplier_due"].isNull)
+                    tile(.products, "tag.fill", L("الأصناف"), L("الأسعار والتكلفة"))
+                    tile(.report, "chart.bar.xaxis", L("التقرير الشهري"), L("الأفضل وإكسل"))
+                    tile(.settings, "gearshape.fill", L("الإعدادات"), L("الشركة والبنك"))
+                    if isAdmin { tile(.users, "person.badge.key.fill", L("حسابات الموظفين"), L("دخول الجملة")) }
                 }
                 .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0)).listRowBackground(Color.clear).listRowSeparator(.hidden)
             }
@@ -153,8 +177,8 @@ struct WSHome: View {
                             let late = d["supplier_due"]["overdue"].bool
                             Image(systemName: "exclamationmark.circle.fill").font(.title3).foregroundStyle(late ? Color.wsBad : Color.wsWarn)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(late ? "دفعة مورد متأخرة" : "دفعة مورد قرّب موعدها").font(.subheadline.weight(.semibold)).foregroundStyle(Color.wsText)
-                                Text("تستحق \(wsDay(d["supplier_due"]["date"].string))").font(.caption).foregroundStyle(Color.wsSub)
+                                Text(late ? L("دفعة مورد متأخرة") : L("دفعة مورد قرّب موعدها")).font(.subheadline.weight(.semibold)).foregroundStyle(Color.wsText)
+                                Text(L("تستحق \(wsDay(d["supplier_due"]["date"].string))")).font(.caption).foregroundStyle(Color.wsSub)
                             }
                             Spacer()
                             Text(money(d["supplier_due"]["amount"])).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(late ? Color.wsBad : Color.wsWarn)
@@ -178,7 +202,7 @@ struct WSHome: View {
                                 .foregroundStyle(p["stock"].double <= 0 ? Color.wsBad : Color.wsWarn)
                         }
                     }
-                } header: { Text("قرّب يخلص") }
+                } header: { Text(L("قرّب يخلص")) }
                 .wsRows()
             }
 
@@ -190,7 +214,7 @@ struct WSHome: View {
                                 WSAvatar(name: c["name"].string, size: 36)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(c["name"].string).font(.subheadline.weight(.semibold)).lineLimit(1)
-                                    Text("\(c["count"].int) فاتورة · أقدم وحدة قبل \(c["days"].int) يوم").font(.caption)
+                                    Text(L("\(c["count"].int) فاتورة · أقدم وحدة قبل \(c["days"].int) يوم")).font(.caption)
                                         .foregroundStyle(c["days"].int > 30 ? Color.wsBad : Color.wsSub)
                                 }
                                 Spacer()
@@ -200,22 +224,22 @@ struct WSHome: View {
                         }
                         .buttonStyle(.plain)
                     }
-                } header: { Text("فلوس ما انقبضت · الأقدم أول") }
+                } header: { Text(L("فلوس ما انقبضت · الأقدم أول")) }
                 .wsRows()
             }
 
             Section {
                 if loaded && d["recent"].array.isEmpty {
-                    EmptyNote(text: "ما فيه فواتير للحين", icon: "doc.text").listRowBackground(Color.clear).listRowSeparator(.hidden)
+                    EmptyNote(text: L("ما فيه فواتير للحين"), icon: "doc.text").listRowBackground(Color.clear).listRowSeparator(.hidden)
                 }
                 ForEach(d["recent"].array, id: \.self) { inv in
                     Button { openInvoice = WSInvoiceRef(id: inv["id"].int) } label: { WSInvoiceRow(inv: inv) }.buttonStyle(.plain)
                 }
             } header: {
                 HStack {
-                    Text("آخر الفواتير")
+                    Text(L("آخر الفواتير"))
                     Spacer()
-                    if !d["next_number"].string.isEmpty { Text("الجاية: \(d["next_number"].string)").environment(\.layoutDirection, .leftToRight) }
+                    if !d["next_number"].string.isEmpty { Text(L("الجاية: \(d["next_number"].string)")).environment(\.layoutDirection, .leftToRight) }
                 }
             }
             .wsRows()
@@ -239,9 +263,9 @@ struct WSHome: View {
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Menu {
-                    if !d["me"]["username"].string.isEmpty { Text("داخل باسم \(d["me"]["username"].string)") }
-                    if standalone, let onExit { Button { onExit() } label: { Label("دخول المحلات", systemImage: "building.2") } }
-                    Button(role: .destructive) { askLogout = true } label: { Label("خروج من حساب الجملة", systemImage: "rectangle.portrait.and.arrow.right") }
+                    if !d["me"]["username"].string.isEmpty { Text(L("داخل باسم \(d["me"]["username"].string)")) }
+                    if standalone, let onExit { Button { onExit() } label: { Label(L("دخول المحلات"), systemImage: "building.2") } }
+                    Button(role: .destructive) { askLogout = true } label: { Label(L("خروج من حساب الجملة"), systemImage: "rectangle.portrait.and.arrow.right") }
                 } label: { Image(systemName: "ellipsis.circle") }
             }
         }
@@ -249,44 +273,44 @@ struct WSHome: View {
         .task { await load() }
         .sheet(isPresented: $newInvoice) {
             WSInvoiceEditor(existing: nil) { id, share in
-                toaster.show("انحفظت الفاتورة")
+                toaster.show(L("انحفظت الفاتورة"))
                 Task { @MainActor in await load(); try? await Task.sleep(for: .milliseconds(650)); openInvoice = WSInvoiceRef(id: id, share: share) }
             }
         }
         .sheet(item: $openInvoice, onDismiss: { Task { await load() } }) { r in
             NavigationStack { WSInvoiceDetail(invoiceId: r.id, autoShare: r.share) }
         }
-        .confirmationDialog("تطلع من حساب الجملة؟", isPresented: $askLogout, titleVisibility: .visible) {
-            Button("خروج", role: .destructive) {
+        .confirmationDialog(L("تطلع من حساب الجملة؟"), isPresented: $askLogout, titleVisibility: .visible) {
+            Button(L("خروج"), role: .destructive) {
                 Task {
                     _ = try? await WSAPI.shared.post("logout")
                     WSToken.set(nil)
                     onLogout()
                 }
             }
-            Button("إلغاء", role: .cancel) {}
+            Button(L("إلغاء"), role: .cancel) {}
         }
     }
 
     private var hero: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("مستحق على الزباين").font(.subheadline.weight(.semibold)).foregroundStyle(Color.wsHeroText.opacity(0.8))
+                Text(L("مستحق على الزباين")).font(.subheadline.weight(.semibold)).foregroundStyle(Color.wsHeroText.opacity(0.8))
                 Spacer()
                 if d["overdue"].int > 0 {
-                    Label("\(d["overdue"].int) متأخرة", systemImage: "clock.fill").font(.caption.weight(.bold))
+                    Label(L("\(d["overdue"].int) متأخرة"), systemImage: "clock.fill").font(.caption.weight(.bold))
                         .padding(.horizontal, 10).padding(.vertical, 4).foregroundStyle(Color.wsOnAcc).background(Color.wsAcc, in: Capsule())
                 }
             }
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(money(d["receivable"])).font(.system(size: 40, weight: .bold, design: .rounded)).monospacedDigit()
-                Text("ر.ع").font(.headline).opacity(0.8)
+                Text(L("ر.ع")).font(.headline).opacity(0.8)
             }
             .foregroundStyle(Color.wsHeroText)
             HStack(spacing: 8) {
-                heroStat("فواتير الشهر", money(d["month_invoiced"]))
-                heroStat("ربح الشهر", money(d["month_profit"]))
-                heroStat("تحصيل الشهر", money(d["month_collected"]))
+                heroStat(L("فواتير الشهر"), money(d["month_invoiced"]))
+                heroStat(L("ربح الشهر"), money(d["month_profit"]))
+                heroStat(L("تحصيل الشهر"), money(d["month_collected"]))
             }
         }
         .padding(18)
@@ -359,7 +383,7 @@ struct WSInvoiceRow: View {
             VStack(alignment: .trailing, spacing: 3) {
                 Text(money(inv["total"])).font(.subheadline.weight(.bold)).monospacedDigit().strikethrough(state == "void").foregroundStyle(Color.wsText)
                 if state == "partial" || state == "unpaid" {
-                    Text("باقي \(money(inv["due"]))").font(.caption.weight(.semibold)).foregroundStyle(Color.wsWarn).monospacedDigit()
+                    Text(L("باقي \(money(inv["due"]))")).font(.caption.weight(.semibold)).foregroundStyle(Color.wsWarn).monospacedDigit()
                 } else {
                     Text(wsStateText(state)).font(.caption).foregroundStyle(wsStateColor(state))
                 }

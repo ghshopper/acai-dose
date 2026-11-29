@@ -66,16 +66,16 @@ struct WSInvoiceEditor: View {
     }
 
     var body: some View {
-        WSSheetScaffold(title: existing == nil ? "فاتورة جديدة" : "عدّل الفاتورة", sub: existing?["number"].string ?? "", onCancel: { dismiss() }) { VStack(spacing: 0) {
+        WSSheetScaffold(title: existing == nil ? L("فاتورة جديدة") : L("عدّل الفاتورة"), sub: existing?["number"].string ?? "", onCancel: { dismiss() }) { VStack(spacing: 0) {
             ScrollView {
                 VStack(spacing: 14) {
                     customerCard
                     datesCard
                     VStack(spacing: 10) {
-                        WSCaption("الأصناف")
+                        WSCaption(L("الأصناف"))
                         ForEach($lines) { $line in lineCard($line) }
                         Button { addingItems = true } label: {
-                            Label("أضف صنف", systemImage: "plus").font(.headline).foregroundStyle(Color.wsPri)
+                            Label(L("أضف صنف"), systemImage: "plus").font(.headline).foregroundStyle(Color.wsPri)
                                 .frame(maxWidth: .infinity, minHeight: 54)
                                 .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.wsPri.opacity(0.45), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5])))
                         }
@@ -95,10 +95,10 @@ struct WSInvoiceEditor: View {
             WSBottomBar {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text("الإجمالي").font(.caption).foregroundStyle(Color.wsSub)
+                        Text(L("الإجمالي")).font(.caption).foregroundStyle(Color.wsSub)
                         HStack(alignment: .firstTextBaseline, spacing: 3) {
                             Text(money(total)).font(.system(size: 22, weight: .bold, design: .rounded)).monospacedDigit()
-                            Text("ر.ع").font(.caption).foregroundStyle(Color.wsSub)
+                            Text(L("ر.ع")).font(.caption).foregroundStyle(Color.wsSub)
                         }
                     }
                     .layoutPriority(1)
@@ -108,8 +108,8 @@ struct WSInvoiceEditor: View {
                             .frame(width: 52, height: 52).background(Color.wsPriSoft, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
                     }
                     .buttonStyle(Pressable()).disabled(!canSave || busy).opacity(canSave ? 1 : 0.5)
-                    .accessibilityLabel("احفظ وشارك PDF")
-                    WSMainButton(title: "احفظ", busy: busy, enabled: canSave) { Task { await save(share: false) } }
+                    .accessibilityLabel(L("احفظ وشارك PDF"))
+                    WSMainButton(title: L("احفظ"), busy: busy, enabled: canSave) { Task { await save(share: false) } }
                         .frame(maxWidth: 150)
                 }
             }
@@ -145,16 +145,16 @@ struct WSInvoiceEditor: View {
                         Text(c["name"].string).font(.headline).lineLimit(1)
                         let b = c["balance"].double
                         if abs(b) > 0.0005 {
-                            Text(b > 0 ? "عليه \(money(b))" : "له \(money(-b))").font(.caption.weight(.semibold)).monospacedDigit()
+                            Text(b > 0 ? L("عليه \(money(b))") : L("له \(money(-b))")).font(.caption.weight(.semibold)).monospacedDigit()
                                 .foregroundStyle(b > 0 ? Color.wsWarn : Color.wsGood)
                         } else if !c["phone"].string.isEmpty {
                             Text(c["phone"].string).font(.caption).foregroundStyle(Color.wsSub).environment(\.layoutDirection, .leftToRight)
                         } else {
-                            Text("حسابه صافي").font(.caption).foregroundStyle(Color.wsSub)
+                            Text(L("حسابه صافي")).font(.caption).foregroundStyle(Color.wsSub)
                         }
                     }
                     Spacer()
-                    Button("غيّر") { pickingCustomer = true }.font(.subheadline.weight(.semibold))
+                    Button(L("غيّر")) { pickingCustomer = true }.font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 14).padding(.vertical, 7).background(Color.wsPriSoft, in: Capsule()).foregroundStyle(Color.wsPri)
                 }
             } else {
@@ -163,8 +163,8 @@ struct WSInvoiceEditor: View {
                         Image(systemName: "person.crop.circle.badge.plus").font(.title2).foregroundStyle(Color.wsPri)
                             .frame(width: 44, height: 44).background(Color.wsPriSoft, in: Circle())
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("اختار الزبون").font(.headline)
-                            Text("ابحث بالاسم أو الرقم، أو أضف زبون جديد").font(.caption).foregroundStyle(Color.wsSub)
+                            Text(L("اختار الزبون")).font(.headline)
+                            Text(L("ابحث بالاسم أو الرقم، أو أضف زبون جديد")).font(.caption).foregroundStyle(Color.wsSub)
                         }
                         Spacer()
                         Image(systemName: "chevron.left").font(.subheadline.weight(.semibold)).foregroundStyle(Color.wsSub)
@@ -190,20 +190,20 @@ struct WSInvoiceEditor: View {
     private var datesCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label("التاريخ", systemImage: "calendar").font(.subheadline).foregroundStyle(Color.wsSub)
+                Label(L("التاريخ"), systemImage: "calendar").font(.subheadline).foregroundStyle(Color.wsSub)
                 Spacer()
                 DatePicker("", selection: $issue, displayedComponents: .date).labelsHidden()
             }
             Rectangle().fill(Color.wsLine).frame(height: 1)
-            Text("الاستحقاق").font(.subheadline).foregroundStyle(Color.wsSub)
+            Text(L("الاستحقاق")).font(.subheadline).foregroundStyle(Color.wsSub)
             let opts = [0, 7, 15, 30] + ([0, 7, 15, 30].contains(dueDays) ? [] : [dueDays])
             HStack(spacing: 6) {
                 ForEach(opts, id: \.self) { d in
-                    WSChip(text: d == 0 ? "عند الاستلام" : "\(d) يوم", on: dueDays == d) { dueDays = d }
+                    WSChip(text: d == 0 ? L("عند الاستلام") : L("\(d) يوم"), on: dueDays == d) { dueDays = d }
                 }
             }
             if dueDays > 0, let d = Calendar.current.date(byAdding: .day, value: dueDays, to: issue) {
-                Text("تستحق \(wsDay(ymd(d)))").font(.caption).foregroundStyle(Color.wsSub)
+                Text(L("تستحق \(wsDay(ymd(d)))")).font(.caption).foregroundStyle(Color.wsSub)
             }
         }
         .wsCard()
@@ -217,14 +217,14 @@ struct WSInvoiceEditor: View {
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 3) {
                     if l.productId == nil {
-                        TextField("اسم الصنف", text: line.name).font(.headline)
+                        TextField(L("اسم الصنف"), text: line.name).font(.headline)
                     } else {
                         Text(l.name).font(.headline).lineLimit(2)
                     }
                     HStack(spacing: 6) {
                         if !l.code.isEmpty { Text(l.code).environment(\.layoutDirection, .leftToRight) }
                         if !l.unit.isEmpty { Text("· \(l.unit)") }
-                        if l.productId == nil { TextField("الوحدة", text: line.unit).frame(maxWidth: 90) }
+                        if l.productId == nil { TextField(L("الوحدة"), text: line.unit).frame(maxWidth: 90) }
                     }
                     .font(.caption).foregroundStyle(Color.wsSub)
                 }
@@ -244,7 +244,7 @@ struct WSInvoiceEditor: View {
                     TextField("0.000", text: Binding(get: { line.wrappedValue.price }, set: { line.wrappedValue.price = $0; line.wrappedValue.auto = false }))
                         .keyboardType(.decimalPad).monospacedDigit()
                         .font(.subheadline.weight(.semibold)).multilineTextAlignment(.center)
-                    Text("ر.ع").font(.caption2).foregroundStyle(Color.wsSub)
+                    Text(L("ر.ع")).font(.caption2).foregroundStyle(Color.wsSub)
                 }
                 .padding(.horizontal, 10).frame(height: 38)
                 .background(Color.wsField, in: Capsule())
@@ -254,10 +254,10 @@ struct WSInvoiceEditor: View {
             if let pid = l.productId, let lp = lastPrices[pid] {
                 HStack(spacing: 6) {
                     Image(systemName: "clock.arrow.circlepath").font(.caption2)
-                    Text("آخر سعر لهالزبون \(money(lp["price"])) · \(lp["number"].string)").monospacedDigit()
+                    Text(L("آخر سعر لهالزبون \(money(lp["price"])) · \(lp["number"].string)")).monospacedDigit()
                     Spacer()
                     if abs((wsNumber(l.price) ?? 0) - lp["price"].double) > 0.0005 {
-                        Button("استخدمه") { line.wrappedValue.price = String(format: "%.3f", lp["price"].double); line.wrappedValue.auto = true }
+                        Button(L("استخدمه")) { line.wrappedValue.price = String(format: "%.3f", lp["price"].double); line.wrappedValue.auto = true }
                             .font(.caption.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 4)
                             .background(Color.wsPriSoft, in: Capsule()).foregroundStyle(Color.wsPri)
                     }
@@ -270,7 +270,7 @@ struct WSInvoiceEditor: View {
                         let left = p["stock"].double - (wsNumber(l.qty) ?? 0)
                         HStack(spacing: 4) {
                             Circle().fill(wsStockColor(p)).frame(width: 7, height: 7)
-                            Text(left < 0 ? "المخزون \(shortNumber(p["stock"].double)) بس" : (p["low"].bool ? "قرّب يخلص · \(shortNumber(p["stock"].double))" : "عندك \(shortNumber(p["stock"].double))"))
+                            Text(left < 0 ? L("المخزون \(shortNumber(p["stock"].double)) بس") : (p["low"].bool ? L("قرّب يخلص · \(shortNumber(p["stock"].double))") : L("عندك \(shortNumber(p["stock"].double))")))
                                 .monospacedDigit()
                         }
                         .font(.caption).foregroundStyle(left < 0 ? Color.wsBad : Color.wsSub)
@@ -278,9 +278,9 @@ struct WSInvoiceEditor: View {
                     Spacer()
                     if !mine.isEmpty {
                         Menu {
-                            Button("بدون شحنة") { line.wrappedValue.purchaseId = nil; line.wrappedValue.unitCost = nil }
+                            Button(L("بدون شحنة")) { line.wrappedValue.purchaseId = nil; line.wrappedValue.unitCost = nil }
                             ForEach(mine, id: \.self) { b in
-                                Button("\(b["number"].string) · باقي \(shortNumber(b["remaining"].double))") {
+                                Button(L("\(b["number"].string) · باقي \(shortNumber(b["remaining"].double))")) {
                                     line.wrappedValue.purchaseId = b["id"].int; line.wrappedValue.unitCost = nil
                                 }
                             }
@@ -288,7 +288,7 @@ struct WSInvoiceEditor: View {
                             let chosen = mine.first { $0["id"].int == (l.purchaseId ?? -1) }
                             HStack(spacing: 4) {
                                 Image(systemName: "shippingbox").font(.caption2)
-                                Text(chosen.map { "من \($0["number"].string)" } ?? "اختار الشحنة").font(.caption.weight(.semibold))
+                                Text(chosen.map { L("من \($0["number"].string)") } ?? L("اختار الشحنة")).font(.caption.weight(.semibold))
                                 Image(systemName: "chevron.down").font(.caption2)
                             }
                             .padding(.horizontal, 10).padding(.vertical, 6)
@@ -303,21 +303,21 @@ struct WSInvoiceEditor: View {
 
     private var deliveryCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("التوصيل", systemImage: "truck.box").font(.subheadline.weight(.semibold))
-            WSSegment(options: [("pending", "ما انوصلت"), ("out", "في الطريق"), ("delivered", "انوصلت")], selection: $delivery)
+            Label(L("التوصيل"), systemImage: "truck.box").font(.subheadline.weight(.semibold))
+            WSSegment(options: [("pending", L("ما انوصلت")), ("out", L("في الطريق")), ("delivered", L("انوصلت"))], selection: $delivery)
             HStack(spacing: 10) {
                 HStack(spacing: 4) {
-                    Text("الرسوم").font(.subheadline).foregroundStyle(Color.wsSub)
+                    Text(L("الرسوم")).font(.subheadline).foregroundStyle(Color.wsSub)
                     TextField("0", text: $fee).keyboardType(.decimalPad).monospacedDigit().multilineTextAlignment(.trailing)
-                    Text("ر.ع").font(.caption).foregroundStyle(Color.wsSub)
+                    Text(L("ر.ع")).font(.caption).foregroundStyle(Color.wsSub)
                 }
                 .wsWell()
-                WSChip(text: "على الزبون", on: chargeFee, icon: chargeFee ? "checkmark" : nil) { chargeFee.toggle() }
+                WSChip(text: L("على الزبون"), on: chargeFee, icon: chargeFee ? "checkmark" : nil) { chargeFee.toggle() }
                     .disabled(feeValue <= 0).opacity(feeValue > 0 ? 1 : 0.5)
             }
-            Toggle(isOn: $movesStock) { Text("ينقص من المخزون").font(.subheadline) }
+            Toggle(isOn: $movesStock) { Text(L("ينقص من المخزون")).font(.subheadline) }
             if feeValue > 0 {
-                Text(chargeFee ? "تطلع في الفاتورة وتزيد المبلغ، وتنحسب من تكلفتك." : "ما تطلع في الفاتورة، بس تنحسب من تكلفتك.")
+                Text(chargeFee ? L("تطلع في الفاتورة وتزيد المبلغ، وتنحسب من تكلفتك.") : L("ما تطلع في الفاتورة، بس تنحسب من تكلفتك."))
                     .font(.caption).foregroundStyle(Color.wsSub)
             }
         }
@@ -326,20 +326,20 @@ struct WSInvoiceEditor: View {
 
     private var paymentCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("الدفع", systemImage: "banknote").font(.subheadline.weight(.semibold))
-            WSSegment(options: [("credit", "آجل"), ("full", "مدفوعة كامل"), ("partial", "جزئي")], selection: $payMode)
+            Label(L("الدفع"), systemImage: "banknote").font(.subheadline.weight(.semibold))
+            WSSegment(options: [("credit", L("آجل")), ("full", L("مدفوعة كامل")), ("partial", L("جزئي"))], selection: $payMode)
             if payMode == "partial" {
                 HStack(spacing: 4) {
-                    Text("المدفوع").font(.subheadline).foregroundStyle(Color.wsSub)
+                    Text(L("المدفوع")).font(.subheadline).foregroundStyle(Color.wsSub)
                     TextField("0.000", text: $paidPart).keyboardType(.decimalPad).monospacedDigit().multilineTextAlignment(.trailing)
                         .font(.headline)
-                    Text("ر.ع").font(.caption).foregroundStyle(Color.wsSub)
+                    Text(L("ر.ع")).font(.caption).foregroundStyle(Color.wsSub)
                 }
                 .wsWell()
             }
             if payMode != "credit" {
                 HStack(spacing: 6) {
-                    ForEach([("cash", "كاش"), ("bank", "تحويل"), ("cheque", "شيك")], id: \.0) { m in
+                    ForEach([("cash", L("كاش")), ("bank", L("تحويل")), ("cheque", L("شيك"))], id: \.0) { m in
                         WSChip(text: m.1, on: paidMethod == m.0) { paidMethod = m.0 }
                     }
                 }
@@ -348,7 +348,7 @@ struct WSInvoiceEditor: View {
                 let after = c["balance"].double + total - paidNow
                 HStack(spacing: 6) {
                     Image(systemName: "info.circle").font(.caption)
-                    Text(abs(after) < 0.0005 ? "حسابه بيصير صافي" : (after > 0 ? "رصيده بيصير عليه \(money(after))" : "بيصير له \(money(-after))"))
+                    Text(abs(after) < 0.0005 ? L("حسابه بيصير صافي") : (after > 0 ? L("رصيده بيصير عليه \(money(after))") : L("بيصير له \(money(-after))")))
                         .monospacedDigit()
                 }
                 .font(.caption).foregroundStyle(Color.wsSub)
@@ -360,26 +360,26 @@ struct WSInvoiceEditor: View {
     private var extrasCard: some View {
         VStack(spacing: 10) {
             HStack(spacing: 4) {
-                Text("الخصم").font(.subheadline).foregroundStyle(Color.wsSub)
+                Text(L("الخصم")).font(.subheadline).foregroundStyle(Color.wsSub)
                 TextField("0", text: $discount).keyboardType(.decimalPad).monospacedDigit().multilineTextAlignment(.trailing)
-                Text("ر.ع").font(.caption).foregroundStyle(Color.wsSub)
+                Text(L("ر.ع")).font(.caption).foregroundStyle(Color.wsSub)
             }
             .wsWell()
-            TextField("ملاحظة تطلع في الفاتورة (اختياري)", text: $notes, axis: .vertical).lineLimit(1...4).wsWell()
+            TextField(L("ملاحظة تطلع في الفاتورة (اختياري)"), text: $notes, axis: .vertical).lineLimit(1...4).wsWell()
         }
         .wsCard()
     }
 
     private var summaryCard: some View {
         VStack(spacing: 9) {
-            WSRow(title: "المجموع", value: money(subtotal))
-            if (wsNumber(discount) ?? 0) > 0 { WSRow(title: "الخصم", value: "− " + money(wsNumber(discount) ?? 0), color: .wsGood) }
-            if chargeFee && feeValue > 0 { WSRow(title: "التوصيل", value: money(feeValue)) }
-            WSRow(title: "الإجمالي", value: "\(money(total)) ر.ع", strong: true)
-            if paidNow > 0 { WSRow(title: "الباقي بعد الدفع", value: money(total - paidNow), color: .wsWarn) }
+            WSRow(title: L("المجموع"), value: money(subtotal))
+            if (wsNumber(discount) ?? 0) > 0 { WSRow(title: L("الخصم"), value: "− " + money(wsNumber(discount) ?? 0), color: .wsGood) }
+            if chargeFee && feeValue > 0 { WSRow(title: L("التوصيل"), value: money(feeValue)) }
+            WSRow(title: L("الإجمالي"), value: L("\(money(total)) ر.ع"), strong: true)
+            if paidNow > 0 { WSRow(title: L("الباقي بعد الدفع"), value: money(total - paidNow), color: .wsWarn) }
             Rectangle().fill(Color.wsLine).frame(height: 1).padding(.vertical, 2)
             HStack {
-                Label("ربحك (ما يطلع للزبون)", systemImage: "eye.slash").font(.caption).foregroundStyle(Color.wsSub)
+                Label(L("ربحك (ما يطلع للزبون)"), systemImage: "eye.slash").font(.caption).foregroundStyle(Color.wsSub)
                 Spacer()
                 Text(money(total - cost)).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(total - cost >= 0 ? Color.wsGood : Color.wsBad)
             }
@@ -494,18 +494,18 @@ struct WSAddItemSheet: View {
     private var pickedTotal: Double { picked.reduce(0.0) { s, kv in s + kv.value * (products.first { $0["id"].int == kv.key }?["price"].double ?? 0) } }
 
     var body: some View {
-        WSSheetScaffold(title: "أضف صنف", onCancel: { dismiss() }) { VStack(spacing: 0) {
+        WSSheetScaffold(title: L("أضف صنف"), onCancel: { dismiss() }) { VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Color.wsSub)
-                TextField("ابحث بالاسم أو الكود", text: $q)
+                TextField(L("ابحث بالاسم أو الكود"), text: $q)
             }
             .wsWell(16).padding(.horizontal, 16).padding(.bottom, 10)
             ScrollView {
                 VStack(spacing: 8) {
                     ForEach(list, id: \.self) { p in row(p) }
-                    if list.isEmpty { Text("ما لقيت صنف بهذا الاسم").font(.subheadline).foregroundStyle(Color.wsSub).padding(.top, 30) }
+                    if list.isEmpty { Text(L("ما لقيت صنف بهذا الاسم")).font(.subheadline).foregroundStyle(Color.wsSub).padding(.top, 30) }
                     Button { dismiss(); onManual() } label: {
-                        Label("صنف يدوي (مو في القائمة)", systemImage: "square.and.pencil").font(.subheadline.weight(.semibold))
+                        Label(L("صنف يدوي (مو في القائمة)"), systemImage: "square.and.pencil").font(.subheadline.weight(.semibold))
                             .foregroundStyle(Color.wsPri).frame(maxWidth: .infinity, minHeight: 48)
                             .background(Color.wsPriSoft, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }
@@ -515,7 +515,7 @@ struct WSAddItemSheet: View {
             }
             .scrollDismissesKeyboard(.interactively)
             WSBottomBar {
-                WSMainButton(title: picked.isEmpty ? "اختار صنف" : "أضف \(picked.count == 1 ? "صنف" : "\(picked.count) أصناف") · \(money(pickedTotal))",
+                WSMainButton(title: picked.isEmpty ? L("اختار صنف") : L("أضف \(picked.count == 1 ? "صنف" : "\(picked.count) أصناف") · \(money(pickedTotal))"),
                              enabled: !picked.isEmpty) {
                     let out = products.compactMap { p -> (J, Double)? in picked[p["id"].int].map { (p, $0) } }
                     onAdd(out); dismiss()
@@ -535,10 +535,10 @@ struct WSAddItemSheet: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(p["name"].string).font(.subheadline.weight(.semibold)).lineLimit(2)
                 HStack(spacing: 6) {
-                    Text("\(money(p["price"])) ر.ع").monospacedDigit()
+                    Text(L("\(money(p["price"])) ر.ع")).monospacedDigit()
                     Text("·")
                     Circle().fill(wsStockColor(p)).frame(width: 6, height: 6)
-                    Text("عندك \(shortNumber(p["stock"].double))").monospacedDigit()
+                    Text(L("عندك \(shortNumber(p["stock"].double))")).monospacedDigit()
                 }
                 .font(.caption).foregroundStyle(Color.wsSub)
             }
@@ -589,16 +589,16 @@ struct WSCustomerPicker: View {
     }
 
     var body: some View {
-        WSSheetScaffold(title: "الزبون", onCancel: { dismiss() }) { VStack(spacing: 0) {
+        WSSheetScaffold(title: L("الزبون"), onCancel: { dismiss() }) { VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Color.wsSub)
-                TextField("الاسم أو الرقم", text: $q)
+                TextField(L("الاسم أو الرقم"), text: $q)
             }
             .wsWell(16).padding(.horizontal, 16).padding(.bottom, 10)
             ScrollView {
                 VStack(spacing: 8) {
                     Button { adding = true } label: {
-                        Label("زبون جديد", systemImage: "person.badge.plus").font(.subheadline.weight(.semibold))
+                        Label(L("زبون جديد"), systemImage: "person.badge.plus").font(.subheadline.weight(.semibold))
                             .foregroundStyle(Color.wsPri).frame(maxWidth: .infinity, minHeight: 48)
                             .background(Color.wsPriSoft, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }

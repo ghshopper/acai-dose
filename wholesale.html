@@ -1186,7 +1186,7 @@ async function pSettings() {
     <p class="muted" style="font-size:12.5px">رقم الفاتورة الجاية لازم يكون أكبر من آخر رقم مستخدم.</p>` : '<p class="muted">صاحب المحل بس يقدر يغير الإعدادات.</p>'}</div></form>
     ${ROLE === 'admin' ? '<h2 class="row">حسابات الموظفين <span class="sp"></span><button class="btn small" id="addU">+ حساب موظف</button></h2><div id="users"></div><p class="muted" style="font-size:12.5px">الموظف يدخل من order.acaiee.com/wholesale، أو من تطبيق أساي دوز باختيار «الجملة» في صفحة الدخول. ما يشوف مبيعات المحلات ولا يغير الإعدادات.</p>' : ''}
     ${ROLE === 'admin' ? `<h2>استيراد من النظام القديم</h2><div class="card" style="display:grid;gap:10px">
-      <p class="muted" style="margin:0;font-size:13.5px">اختار ملف <span class="num">wholesale-export.json</span> اللي طلع من النظام القديم. ينقل الأصناف والزباين والشحنات والفواتير والدفعات وتعديلات المخزون. يشتغل بس والنظام فاضي (قبل أول فاتورة).</p>
+      <p class="muted" style="margin:0;font-size:13.5px">اختار ملف <span class="num">wholesale-export.json</span> اللي طلع من النظام القديم. ينقل الأصناف والزباين والشحنات والفواتير والدفعات وتعديلات المخزون. تقدر تستورد ملف أحدث بعدين: الفواتير والشحنات اللي موجودة (نفس الرقم) ما تتكرر.</p>
       <input type="file" id="impFile" accept=".json,application/json" class="s" style="padding:10px">
       <div class="err" id="impErr"></div><div id="impOk" class="good" style="font-weight:600"></div>
       <button class="btn small" id="impGo" type="button" disabled style="justify-self:start">استورد</button></div>` : ''}
@@ -1210,7 +1210,7 @@ async function pSettings() {
       $('#impGo').disabled = true; $('#impErr').textContent = '';
       try {
         const r = await api('import', {}, impData), n = r.imported;
-        $('#impOk').textContent = `انستورد: ${n.invoices} فاتورة · ${n.customers} زبون · ${n.products} صنف · ${n.purchases} شحنة · ${n.payments} دفعة. الفاتورة الجاية ${r.next_number}`;
+        $('#impOk').textContent = `انستورد: ${n.invoices} فاتورة · ${n.customers} زبون · ${n.purchases} شحنة · ${n.payments} دفعة${n.skipped ? ` · ${n.skipped} كانت موجودة وما تكررت` : ''}. الفاتورة الجاية ${r.next_number}`;
         toast('تم الاستيراد');
       } catch (err) { $('#impErr').textContent = err?.code === 'not_empty' ? 'النظام فيه فواتير أو شحنات، والاستيراد يشتغل بس والنظام فاضي' : errText(err); $('#impGo').disabled = false; }
     };

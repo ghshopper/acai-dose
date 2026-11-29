@@ -687,7 +687,7 @@ case 'adjust_delete':
 
 case 'import':   // the old wholesale system's data (its export shape): products, customers, purchases, invoices — only into an empty system
     $post(); ws_admin();
-    if (q('SELECT 1 FROM ws_invoices LIMIT 1')->fetch() || q('SELECT 1 FROM ws_purchases LIMIT 1')->fetch()) fail('not_empty');
+    // Safe to run again with a newer file: invoices and shipments already here (same number) are skipped
     @set_time_limit(300);
     $num = fn($v) => (int)preg_replace('/\D/', '', (string)$v);
     $key = fn($n) => mb_strtolower(preg_replace('/\s+/u', ' ', trim((string)$n)));
@@ -714,24 +714,39 @@ case 'import':   // the old wholesale system's data (its export shape): products
         };
         foreach ((array)($in['customers'] ?? []) as $c) if (trim((string)($c['name'] ?? '')) !== '') $addCustomer((string)$c['name'], $c['phone'] ?? '', $c['location'] ?? '');
         $po = [];   // PO number → id
+        $poNo = [];
+        foreach (q('SELECT id, no FROM ws_purchases')->fetchAll() as $r) { $poNo[(int)$r['no']] = (int)$r['id']; $po['PO-' . str_pad((string)$r['no'], 3, '0', STR_PAD_LEFT)] = (int)$r['id']; }
+        $haveNo = []; $haveRef = [];
+        foreach (q('SELECT no, ref FROM ws_invoices')->fetchAll() as $r) { if ($r['ref'] !== '') $haveRef[mb_strtolower($r['ref'])] = 1; else $haveNo[(int)$r['no']] = 1; }
+        $odd = -(int)(q('SELECT COALESCE(MIN(no),0) m FROM ws_invoices WHERE no < 0')->fetch()['m']);
+        $n['skipped'] = 0;
         $pstate = ['received' => 'received', 'in transit' => 'transit', 'pending' => 'pending'];
         foreach ((array)($in['purchases'] ?? []) as $b) {
             $pid = $prod[$b['productCode'] ?? ''] ?? 0; if (!$pid) continue;
             $qty = round((float)($b['quantity'] ?? 0), 3); if ($qty <= 0) continue;
             $d = (string)($b['date'] ?? date('Y-m-d'));
+            $bn = $num($b['number'] ?? 0);
+            if ($bn && isset($poNo[$bn])) { $po[(string)($b['number'] ?? '')] = $poNo[$bn]; $n['skipped']++; continue; }
             q('INSERT INTO ws_purchases (no, purchase_date, product_id, supplier, batch_month, supplier_ref, qty, unit_cost, shipping, total_cost, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
               [$num($b['number'] ?? 0) ?: count($po) + 1, $d, $pid, clean($b['supplier'] ?? '', 120), clean($b['batchMonth'] ?? substr($d, 0, 7), 7), clean($b['supplierReference'] ?? '', 80),
                $qty, money($b['unitCost'] ?? 0), money($b['shippingCost'] ?? 0), money($b['totalCost'] ?? 0), $pstate[strtolower((string)($b['status'] ?? 'received'))] ?? 'received', now()]);
             $po[(string)($b['number'] ?? '')] = (int)db()->lastInsertId(); $n['purchases']++;
         }
         $dstate = ['delivered' => 'delivered', 'out for delivery' => 'out', 'pending' => 'pending'];
-        $maxNo = 0; $odd = 0;
+        $maxNo = 0;
         foreach ((array)($in['invoices'] ?? []) as $v) {
             $orig = trim((string)($v['number'] ?? ''));
             if ($orig === '') continue;
             // INV-123 keeps its number (and moves the sequence on); any other number (AD-202608-0238) is kept as printed
-            if (preg_match('/^INV-(\d+)$/i', $orig, $mm)) { $no = (int)$mm[1]; $ref = ''; $maxNo = max($maxNo, $no); }
-            else { $no = -(++$odd); $ref = clean($orig, 30); }
+            if (preg_match('/^INV-(\d+)$/i', $orig, $mm)) {
+                $no = (int)$mm[1]; $ref = ''; $maxNo = max($maxNo, $no);
+                if (isset($haveNo[$no])) { $n['skipped']++; continue; }
+                $haveNo[$no] = 1;
+            } else {
+                $ref = clean($orig, 30);
+                if (isset($haveRef[mb_strtolower($ref)])) { $n['skipped']++; continue; }
+                $haveRef[mb_strtolower($ref)] = 1; $no = -(++$odd);
+            }
             $cid = $addCustomer((string)($v['customerName'] ?? 'Customer'), $v['customerPhone'] ?? '', $v['customerLocation'] ?? '');
             $d = (string)($v['date'] ?? date('Y-m-d'));
             $fee = money($v['deliveryFee'] ?? 0); $charge = !empty($v['chargeDelivery']) ? 1 : 0;
@@ -758,6 +773,8 @@ case 'import':   // the old wholesale system's data (its export shape): products
         foreach ((array)($in['adjustments'] ?? []) as $a) {   // stock corrections from the old system
             $pid = $prod[clean($a['productCode'] ?? '', 30)] ?? 0; $d = round((float)($a['quantityChange'] ?? 0), 3);
             if (!$pid || abs($d) < 0.0005) continue;
+            $ad = ws_date($a['date'] ?? date('Y-m-d')); $ar = clean($a['reason'] ?? 'Imported', 120);
+            if (q('SELECT 1 FROM ws_adjustments WHERE product_id = ? AND qty_change = ? AND adj_date = ? AND reason = ?', [$pid, $d, $ad, $ar])->fetch()) continue;
             q('INSERT INTO ws_adjustments (product_id, qty_change, reason, adj_date, created_at) VALUES (?,?,?,?,?)',
               [$pid, $d, clean($a['reason'] ?? 'Imported', 120), ws_date($a['date'] ?? date('Y-m-d')), now()]);
             $n['adjustments']++;

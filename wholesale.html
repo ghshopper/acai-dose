@@ -7,7 +7,13 @@
 <meta name="theme-color" content="#3A1238" media="(prefers-color-scheme: dark)">
 <meta name="robots" content="noindex">
 <title>الجملة · Açaí Distribution</title>
-<link rel="icon" href="assets/logo-purple.png">
+<link rel="icon" href="assets/ws-icon-192.png">
+<link rel="manifest" href="wholesale.webmanifest">
+<link rel="apple-touch-icon" href="assets/ws-apple-touch.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="الجملة">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="assets/app.css?v=1795980000">
 <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;600;700&family=Jost:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -205,6 +211,9 @@ a{color:inherit}
   #tabs{background:var(--hero)}#tabs a{color:#D9BCDB}#tabs a.on{color:var(--onAcc);background:var(--acc)}
   #fab{background:var(--acc);color:var(--onAcc)}
 }
+/* installed app (PWA): room for the clock and the home bar */
+html.pwa .top{padding-top:env(safe-area-inset-top)}
+html.pwa .login-wrap{padding-top:calc(24px + env(safe-area-inset-top))}
 /* building blocks */
 .cap{font-size:13px;color:var(--sub);margin:4px 4px 8px}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
@@ -297,6 +306,7 @@ a{color:inherit}
       <a href="#customers" data-r="customers">الزباين</a>
       <a href="#inventory" data-r="inventory">المخزون</a>
       <a href="#products" data-r="products">الأصناف</a>
+      <a href="#report" data-r="report">التقارير</a>
       <a href="#settings" data-r="settings">الإعدادات</a>
     </nav>
     <a class="btn orange xs newbtn" href="#new">+ فاتورة</a>
@@ -400,7 +410,7 @@ window.addEventListener('hashchange', route);
 async function route() {
   if (!TOKEN) return showLogin();
   const [r, id, extra] = (location.hash.slice(1) || 'home').split('/');
-  const sec = {invoice: 'invoices', new: 'invoices', edit: 'invoices', customer: 'customers', products: 'settings'}[r] || r;
+  const sec = {invoice: 'invoices', new: 'invoices', edit: 'invoices', customer: 'customers', products: 'settings', report: 'settings'}[r] || r;
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.r === r || a.dataset.r === sec));
   document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.r === sec));
   document.body.classList.toggle('editing', r === 'new' || r === 'edit');
@@ -418,6 +428,7 @@ async function route() {
       case 'inventory': return await pInventory(id || 'stock');
       case 'products': return await pProducts();
       case 'settings': return await pSettings();
+      case 'report': return await pReport(id);
       default: return await pHome();
     }
   } catch (err) { if (err?.code !== 'login_required') view().innerHTML = `<div class="empty bad">${esc(errText(err))}</div>`; }
@@ -443,6 +454,7 @@ async function pHome() {
       ${(d.pending || []).length ? `<table class="t plain" style="box-shadow:none;margin-top:8px"><tbody>${d.pending.map(c => `<tr class="click" data-href="#customer/${c.customer_id}"><td><b>${esc(c.name)}</b><div class="muted" style="font-size:12px">${c.count} فاتورة · قبل ${c.days} يوم</div></td><td class="e num"><b>${omr(c.due)}</b></td></tr>`).join('')}</tbody></table>` : '<div class="empty">كل الزباين مسددين</div>'}</div>
   </div>
   ${(d.low_stock || []).length ? `<h2>قرّب يخلص</h2><div class="grid g3">${d.low_stock.map(p => `<div class="card row"><span class="warn">⚠</span><b style="flex:1">${esc(p.name)}</b><span class="num ${p.stock <= 0 ? 'bad' : 'warn'}"><b>${qty(p.stock)}</b> ${esc(p.unit)}</span></div>`).join('')}</div>` : ''}
+  <a class="card row" href="#report" style="margin-top:14px;padding:14px 18px;text-decoration:none;flex-wrap:nowrap"><span class="av" style="width:38px;height:38px;font-size:16px;background:var(--priS);color:var(--pri)">▤</span><div style="flex:1"><b>التقرير الشهري</b><div class="hint">أكثر زبون يشتري، أكثر صنف يربح، وتنزيل إكسل</div></div><span class="muted">‹</span></a>
   <h2 class="row">آخر الفواتير <span class="sp"></span><span class="muted" style="font-size:13px">الجاية: <span class="num">${esc(d.next_number)}</span></span></h2>
   ${invoiceTable(d.recent || [])}`;
   bindRows();
@@ -542,7 +554,16 @@ async function pEditor(id, presetCustomer = 0) {
   const openBatches = pid => batches.filter(b => b.product_id === pid && b.remaining > 0.0005);
   function lineFrom(p, q = 1) {
     const ob = openBatches(p.id);
-    return {product_id: p.id, code: p.code, name: p.name, unit: p.unit, qty: String(q), price: Number(p.price).toFixed(3), purchase_id: ob.length === 1 ? ob[0].id : null, unit_cost: null};
+    const lp = lastPrices[p.id];
+    return {product_id: p.id, code: p.code, name: p.name, unit: p.unit, qty: String(q), price: Number(lp ? lp.price : p.price).toFixed(3), purchase_id: ob.length === 1 ? ob[0].id : null, unit_cost: null, auto: true};
+  }
+  // What this customer paid last time for each product: new lines (and lines nobody has touched) use it
+  let lastPrices = {};
+  async function loadLast() {
+    lastPrices = {};
+    if (st.cid) { try { lastPrices = (await api('last_prices', {customer_id: st.cid})).prices || {}; } catch (_) {} }
+    st.lines.forEach(l => { if (l.auto && l.product_id) { const lp = lastPrices[l.product_id], p = productById(l.product_id); l.price = Number(lp ? lp.price : (p ? p.price : l.price)).toFixed(3); } });
+    paintLines();
   }
   const st = {
     cid: inv ? inv.customer_id : presetCustomer,
@@ -599,7 +620,7 @@ async function pEditor(id, presetCustomer = 0) {
         <div class="av" style="background:var(--priS);color:var(--pri)">+</div><div><b>اختار الزبون</b><div class="hint">ابحث بالاسم أو الرقم، أو أضف زبون جديد</div></div></button>`)
       + (quick.length ? `<div class="chips scroll">${quick.map(x => `<button class="chip" type="button" data-c="${x.id}">${esc(x.name)}</button>`).join('')}</div>` : '');
     $('#pickC').onclick = pickCustomer;
-    $('#custCard').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { st.cid = +b.dataset.c; paintCust(); totals(); });
+    $('#custCard').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { st.cid = +b.dataset.c; paintCust(); loadLast(); });
   }
   function pickCustomer() {
     openModal(`<div class="head"><h3>الزبون</h3><button type="button" data-close>إلغاء</button></div>
@@ -615,9 +636,9 @@ async function pEditor(id, presetCustomer = 0) {
         ${Math.abs(c.balance) > 0.0005 ? `<b class="num ${c.balance > 0 ? 'warn' : 'good'}">${omr(Math.abs(c.balance))}</b>` : ''}</div>`).join('') || '<div class="empty">ما لقيت</div>';
     };
     $('#cq').oninput = paint; paint();
-    $('#clist').onclick = e => { const r = e.target.closest('[data-c]'); if (!r) return; st.cid = +r.dataset.c; closeModal(); paintCust(); totals(); };
+    $('#clist').onclick = e => { const r = e.target.closest('[data-c]'); if (!r) return; st.cid = +r.dataset.c; closeModal(); paintCust(); loadLast(); };
     $('#newCust').onclick = () => customerForm(null, async newId => {
-      const r = await api('customers'); customers.length = 0; customers.push(...r.customers); st.cid = newId; paintCust(); totals();
+      const r = await api('customers'); customers.length = 0; customers.push(...r.customers); st.cid = newId; paintCust(); loadLast();
     });
   }
   function paintDue() {
@@ -650,6 +671,7 @@ async function pEditor(id, presetCustomer = 0) {
           <div class="stepper"><button type="button" data-step="-1">−</button><input data-f="qty" inputmode="decimal" value="${esc(l.qty)}"><button type="button" data-step="1">+</button></div>
           <div class="pricebox"><input data-f="price" inputmode="decimal" value="${esc(l.price)}" placeholder="0.000"><span>ر.ع</span></div>
           <span class="sp"></span><b class="num lt" style="font-size:17px">${omr(num(l.qty) * num(l.price))}</b></div>
+        ${l.product_id && lastPrices[l.product_id] ? `<div class="hint lastp">آخر سعر لهالزبون <b class="num">${omr(lastPrices[l.product_id].price)}</b> · <span class="num">${esc(lastPrices[l.product_id].number)}</span> · ${day(lastPrices[l.product_id].date)}${Math.abs(num(l.price) - lastPrices[l.product_id].price) > 0.0005 ? ` <button type="button" class="chip" data-uselast="${k}" style="padding:3px 10px;font-size:12px;background:var(--priS);color:var(--pri)">استخدمه</button>` : ''}</div>` : ''}
         ${l.product_id || mine.length ? `<div class="row" style="flex-wrap:nowrap"><span class="sn">${stockNote(l)}</span><span class="sp"></span>
           ${mine.length ? `<select class="chip" data-f="purchase_id" style="background:var(--priS);color:var(--pri);font-weight:600;appearance:none;-webkit-appearance:none;padding-inline-end:14px">
             <option value="">بدون شحنة</option>${mine.map(b => `<option value="${b.id}" ${b.id === l.purchase_id ? 'selected' : ''}>من ${esc(b.number)} · باقي ${qty(b.remaining)}</option>`).join('')}</select>` : ''}</div>` : ''}
@@ -683,13 +705,14 @@ async function pEditor(id, presetCustomer = 0) {
     const card = e.target.closest('[data-k]'); if (!card) return;
     const l = st.lines[+card.dataset.k], f = e.target.dataset.f; if (!f) return;
     if (f === 'purchase_id') { l.purchase_id = e.target.value ? +e.target.value : null; l.unit_cost = null; }
-    else l[f] = e.target.value;
+    else { l[f] = e.target.value; if (f === 'price') l.auto = false; }
     card.querySelector('.lt').textContent = omr(num(l.qty) * num(l.price));
     const sn = card.querySelector('.sn'); if (sn) sn.innerHTML = stockNote(l);
     totals();
   });
   $('#lines').addEventListener('click', e => {
     const d = e.target.closest('[data-del]'); if (d) { st.lines.splice(+d.dataset.del, 1); return paintLines(); }
+    const u = e.target.closest('[data-uselast]'); if (u) { const l = st.lines[+u.dataset.uselast]; l.price = Number(lastPrices[l.product_id].price).toFixed(3); l.auto = true; return paintLines(); }
     const s = e.target.closest('[data-step]'); if (!s) return;
     const card = s.closest('[data-k]'), l = st.lines[+card.dataset.k];
     l.qty = qty(Math.max(1, num(l.qty) + +s.dataset.step)); card.querySelector('[data-f=qty]').value = l.qty;
@@ -737,6 +760,7 @@ async function pEditor(id, presetCustomer = 0) {
   $('#save').onclick = () => save(false);
   $('#saveShare').onclick = () => save(true);
   paintCust(); paintDue(); paintLines();
+  if (!inv && st.cid) loadLast();
 }
 
 /* bottom sheet: search products, tap to pick several with a quantity */
@@ -1010,6 +1034,47 @@ function productForm(p, onDone) {
   };
 }
 
+/* ---------- report ---------- */
+async function pReport(month) {
+  const m = /^\d{4}-\d{2}$/.test(month || '') ? month : today().slice(0, 7);
+  const [y, mo] = m.split('-').map(Number);
+  const from = `${m}-01`, to = `${m}-${String(new Date(Date.UTC(y, mo, 0)).getUTCDate()).padStart(2, '0')}`;
+  const shift = n => new Date(Date.UTC(y, mo - 1 + n, 1)).toISOString().slice(0, 7);
+  const r = await api('report', {from, to}), t = r.totals;
+  const mName = new Date(from + 'T00:00:00').toLocaleDateString('ar-OM', {month: 'long', year: 'numeric'});
+  const maxC = Math.max(1, ...r.customers.map(c => c.sales)), maxP = Math.max(1, ...r.products.map(x => x.sales));
+  const isNow = m >= today().slice(0, 7);
+  view().innerHTML = `<h1 class="pg">التقرير <span class="sp"></span>
+    <div class="seg" style="align-items:center"><button id="prev" aria-label="الشهر اللي قبل">›</button><b style="padding:0 10px;font-size:15px">${esc(mName)}</b><button id="next" aria-label="الشهر اللي بعد" ${isNow ? 'disabled style="opacity:.35"' : ''}>‹</button></div>
+    <button class="btn small orange" id="xls">⤓ تنزيل إكسل</button></h1>
+  <div class="grid g4">
+    <div class="hero kpi" style="grid-column:span 2"><div class="l">مبيعات الشهر</div><div class="v num">${omr(t.invoiced)} <span style="font-size:18px">ر.ع</span></div><div class="s">${t.count} فاتورة${t.discount > 0 ? ` · خصم <span class="num">${omr(t.discount)}</span>` : ''}</div></div>
+    <div class="card kpi"><div class="l">الربح</div><div class="v num good">${omr(t.profit)}</div><div class="s">هامش <span class="num">${t.margin}%</span> · تكلفة <span class="num">${omr(t.cost)}</span></div></div>
+    <div class="card kpi"><div class="l">التحصيل</div><div class="v num">${omr(t.collected)}</div><div class="s">الدفعات اللي وصلت هالشهر</div></div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><b>الزباين</b><span class="hint"> · الأكثر شراء أول</span>
+      ${r.customers.length ? r.customers.map((c, i) => `<a class="row" href="#customer/${c.id}" style="padding:10px 0;border-bottom:1px solid var(--line);text-decoration:none;flex-wrap:nowrap">
+        <span class="num muted" style="width:22px">${i + 1}</span><div style="flex:1;min-width:0"><b style="font-size:14.5px">${esc(c.name)}</b>
+        <div class="hint">${c.count} فاتورة · <span class="num">${qty(c.qty)}</span> حبة · ربح <span class="num good">${omr(c.profit)}</span>${c.balance > 0.0005 ? ` · عليه <span class="num warn">${omr(c.balance)}</span>` : ''}</div>
+        <div class="bar" style="margin-top:6px;height:5px"><i style="width:${c.sales / maxC * 100}%"></i></div></div>
+        <b class="num">${omr(c.sales)}</b></a>`).join('') : '<div class="empty">ما فيه فواتير هالشهر</div>'}</div>
+    <div class="card"><b>الأصناف</b><span class="hint"> · قبل الخصم والتوصيل</span>
+      ${r.products.length ? r.products.map(x => `<div style="padding:10px 0;border-bottom:1px solid var(--line)"><div class="row" style="flex-wrap:nowrap"><b style="flex:1;font-size:14.5px">${esc(x.name)}</b><b class="num">${omr(x.sales)}</b></div>
+        <div class="hint"><span class="num">${qty(x.qty)}</span> ${esc(x.unit)} · تكلفة <span class="num">${omr(x.cost)}</span> · ربح <span class="num ${x.profit >= 0 ? 'good' : 'bad'}">${omr(x.profit)}</span>${x.sales > 0 ? ` · <span class="num">${Math.round(x.profit / x.sales * 100)}%</span>` : ''}</div>
+        <div class="bar" style="margin-top:6px;height:5px"><i style="width:${x.sales / maxP * 100}%;background:var(--acc)"></i></div></div>`).join('') : '<div class="empty">—</div>'}</div>
+  </div>`;
+  $('#prev').onclick = () => location.hash = '#report/' + shift(-1);
+  $('#next').onclick = () => { if (!isNow) location.hash = '#report/' + shift(1); };
+  $('#xls').onclick = async () => {
+    try {
+      const x = await api('report', {from, to, format: 'csv'});
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([x.csv], {type: 'text/csv;charset=utf-8'})); a.download = x.filename;
+      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    } catch (err) { toast(errText(err), false); }
+  };
+}
+
 /* ---------- settings ---------- */
 async function pSettings() {
   const s = await api('settings');
@@ -1019,7 +1084,7 @@ async function pSettings() {
     ['الترقيم', [['prefix', 'بادئة الرقم'], ['next_no', 'رقم الفاتورة الجاية'], ['due_days', 'أيام الاستحقاق (معلومة)']]],
     ['آخر الفاتورة', [['footer', 'جملة الشكر']]],
   ];
-  view().innerHTML = `<h1 class="pg">الإعدادات <span class="sp"></span><a class="btn small ghost" href="#products">الأصناف والأسعار</a><a class="btn small ghost" href="#inventory">المخزون</a></h1><form id="sf" class="grid g2">
+  view().innerHTML = `<h1 class="pg">الإعدادات <span class="sp"></span><a class="btn small ghost" href="#report">التقارير</a><a class="btn small ghost" href="#products">الأصناف والأسعار</a><a class="btn small ghost" href="#inventory">المخزون</a></h1><form id="sf" class="grid g2">
     ${groups.map(([t, fs]) => `<div class="card form"><b>${t}</b>${fs.map(([k, l]) => `<label>${l}<input class="s ${['next_no', 'due_days', 'bank_account', 'transfer_mobile', 'cr_no'].includes(k) ? 'num' : ''}" name="${k}" value="${esc(s[k])}" ${ROLE === 'admin' ? '' : 'disabled'}></label>`).join('')}</div>`).join('')}
     <div style="grid-column:1/-1">${ROLE === 'admin' ? `<div class="err" id="sErr"></div><div class="actions"><button class="btn">احفظ</button></div>
     <p class="muted" style="font-size:12.5px">رقم الفاتورة الجاية لازم يكون أكبر من آخر رقم مستخدم.</p>` : '<p class="muted">صاحب المحل بس يقدر يغير الإعدادات.</p>'}</div></form>
@@ -1091,6 +1156,10 @@ function userForm(u, onDone, me) {
 
 /* ---------- go ---------- */
 if (TOKEN) begin(); else showLogin();
+// Installable app (Add to Home Screen): works offline for the page itself; data needs the internet
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/ws-sw.js', {scope: '/wholesale'}).catch(() => {}));
+// Installed on a phone: the top bar sits under the clock
+if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) document.documentElement.classList.add('pwa');
 </script>
 </body>
 </html>

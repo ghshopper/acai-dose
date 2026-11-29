@@ -391,6 +391,68 @@ case 'customer_delete':   // only a customer with no invoices or payments; other
     if (q('SELECT 1 FROM ws_invoices WHERE customer_id = ? LIMIT 1', [$id])->fetch() || q('SELECT 1 FROM ws_payments WHERE customer_id = ? LIMIT 1', [$id])->fetch()) fail('customer_used');
     q('DELETE FROM ws_customers WHERE id = ?', [$id]); out(['ok' => true]);
 
+case 'last_prices':   // what this customer paid last time for each product (the invoice editor fills it in)
+    ws_user();
+    $cid = (int)($_GET['customer_id'] ?? 0); $m = [];
+    foreach (q("SELECT ii.product_id, ii.price, i.issue_date, i.no, i.ref FROM ws_invoice_items ii JOIN ws_invoices i ON i.id = ii.invoice_id
+               WHERE i.customer_id = ? AND i.status <> 'void' AND ii.product_id IS NOT NULL ORDER BY i.issue_date DESC, i.id DESC, ii.id DESC", [$cid])->fetchAll() as $r) {
+        $k = (string)(int)$r['product_id'];
+        if (!isset($m[$k])) $m[$k] = ['price' => money($r['price']), 'date' => $r['issue_date'], 'number' => ws_num($r)];
+    }
+    out(['prices' => (object)$m]);
+
+case 'report':   // a period (default this month): totals, each customer, each product; format=csv for Excel
+    ws_user();
+    $from = ws_date($_GET['from'] ?? date('Y-m-01')); $to = ws_date($_GET['to'] ?? date('Y-m-t'));
+    if ($to < $from) [$from, $to] = [$to, $from];
+    $invs = q("SELECT i.*, c.name customer FROM ws_invoices i JOIN ws_customers c ON c.id = i.customer_id WHERE i.status <> 'void' AND i.issue_date BETWEEN ? AND ?", [$from, $to])->fetchAll();
+    $tot = ['count' => count($invs), 'invoiced' => 0.0, 'discount' => 0.0, 'cost' => 0.0, 'profit' => 0.0];
+    $cust = [];
+    foreach ($invs as $i) {
+        $tot['invoiced'] += $i['total']; $tot['discount'] += $i['discount']; $tot['cost'] += $i['cost']; $tot['profit'] += $i['profit'];
+        $c = (int)$i['customer_id'];
+        $cust[$c] ??= ['id' => $c, 'name' => $i['customer'], 'count' => 0, 'qty' => 0.0, 'sales' => 0.0, 'profit' => 0.0];
+        $cust[$c]['count']++; $cust[$c]['sales'] += $i['total']; $cust[$c]['profit'] += $i['profit'];
+    }
+    $prod = [];
+    $ids = array_map(fn($i) => (int)$i['id'], $invs); $byInv = [];
+    foreach ($invs as $i) $byInv[(int)$i['id']] = (int)$i['customer_id'];
+    if ($ids) {
+        $ph = implode(',', array_fill(0, count($ids), '?'));
+        foreach (q("SELECT invoice_id, product_id, name, unit, qty, line_total, unit_cost FROM ws_invoice_items WHERE invoice_id IN ($ph)", $ids)->fetchAll() as $x) {
+            $k = $x['product_id'] !== null ? 'p' . (int)$x['product_id'] : 'n' . mb_strtolower($x['name']);
+            $prod[$k] ??= ['name' => $x['name'], 'unit' => $x['unit'], 'qty' => 0.0, 'sales' => 0.0, 'cost' => 0.0, 'profit' => 0.0];
+            $q = (float)$x['qty']; $c = $q * (float)$x['unit_cost'];
+            $prod[$k]['qty'] += $q; $prod[$k]['sales'] += $x['line_total']; $prod[$k]['cost'] += $c; $prod[$k]['profit'] += $x['line_total'] - $c;
+            $cust[$byInv[(int)$x['invoice_id']]]['qty'] += $q;
+        }
+    }
+    $col = q('SELECT COALESCE(SUM(amount),0) s FROM ws_payments WHERE pay_date BETWEEN ? AND ?', [$from, $to])->fetch();
+    $bal = ws_balances();
+    $cust = array_values($cust); usort($cust, fn($a, $b) => $b['sales'] <=> $a['sales']);
+    foreach ($cust as &$c) { $c['sales'] = money($c['sales']); $c['profit'] = money($c['profit']); $c['qty'] = round($c['qty'], 3); $c['balance'] = money($bal[$c['id']] ?? 0); } unset($c);
+    $prod = array_values($prod); usort($prod, fn($a, $b) => $b['sales'] <=> $a['sales']);
+    foreach ($prod as &$x) { foreach (['sales', 'cost', 'profit'] as $f) $x[$f] = money($x[$f]); $x['qty'] = round($x['qty'], 3); } unset($x);
+    foreach (['invoiced', 'discount', 'cost', 'profit'] as $f) $tot[$f] = money($tot[$f]);
+    $tot['collected'] = money($col['s']);
+    $tot['margin'] = $tot['invoiced'] > 0 ? round($tot['profit'] / $tot['invoiced'] * 100, 1) : 0;
+    if (($_GET['format'] ?? '') === 'csv') {   // opens in Excel (UTF-8 with BOM so Arabic shows right)
+        $rows = [['Wholesale report', "$from to $to"], [], ['Invoices', $tot['count']], ['Sales (OMR)', $tot['invoiced']], ['Cost (OMR)', $tot['cost']],
+                 ['Profit (OMR)', $tot['profit']], ['Margin %', $tot['margin']], ['Collected (OMR)', $tot['collected']], [],
+                 ['Customer', 'Invoices', 'Qty', 'Sales', 'Profit', 'Balance now']];
+        foreach ($cust as $c) $rows[] = [$c['name'], $c['count'], $c['qty'], $c['sales'], $c['profit'], $c['balance']];
+        $rows[] = []; $rows[] = ['Product', 'Unit', 'Qty', 'Sales', 'Cost', 'Profit'];
+        foreach ($prod as $x) $rows[] = [$x['name'], $x['unit'], $x['qty'], $x['sales'], $x['cost'], $x['profit']];
+        $rows[] = []; $rows[] = ['Invoice', 'Date', 'Customer', 'Total', 'Cost', 'Profit'];
+        usort($invs, fn($a, $b) => [$a['issue_date'], $a['no']] <=> [$b['issue_date'], $b['no']]);
+        foreach ($invs as $i) $rows[] = [ws_num($i), $i['issue_date'], $i['customer'], money($i['total']), money($i['cost']), money($i['profit'])];
+        $f = fopen('php://temp', 'r+'); fwrite($f, "\xEF\xBB\xBF");
+        foreach ($rows as $r) fputcsv($f, $r, ',', '"', '');
+        rewind($f); $csv = stream_get_contents($f);
+        out(['csv' => $csv, 'filename' => "wholesale-report-$from-to-$to.csv"]);
+    }
+    out(['from' => $from, 'to' => $to, 'totals' => $tot, 'customers' => $cust, 'products' => $prod]);
+
 case 'statement':   // a customer's account (optionally for a period)
     ws_user();
     $from = isset($_GET['from']) && $_GET['from'] !== '' ? ws_date($_GET['from']) : null;

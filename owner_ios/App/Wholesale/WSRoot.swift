@@ -109,7 +109,7 @@ struct WSLoginView: View {
 }
 
 /// Where the home tiles go.
-enum WSDest: String, Identifiable { case invoices, customers, stock, products, settings, users; var id: String { rawValue } }
+enum WSDest: String, Identifiable { case invoices, customers, stock, products, report, settings, users; var id: String { rawValue } }
 
 /// Wholesale home: what customers owe, this month, latest invoices, and the way to everything else.
 struct WSHome: View {
@@ -138,6 +138,7 @@ struct WSHome: View {
                     tile(.customers, "person.2.fill", "الزباين", d["pending"].array.isEmpty ? "الرصيد والكشف" : "\(d["pending"].array.count) عليهم")
                     tile(.stock, "shippingbox.fill", "المخزون والشحنات", d["low_stock"].array.isEmpty ? "كله تمام" : "\(d["low_stock"].array.count) قرّب يخلص", warn: !d["low_stock"].array.isEmpty)
                     tile(.products, "tag.fill", "الأصناف", "الأسعار والتكلفة")
+                    tile(.report, "chart.bar.xaxis", "التقرير الشهري", "الأفضل وإكسل")
                     tile(.settings, "gearshape.fill", "الإعدادات", "الشركة والبنك")
                     if isAdmin { tile(.users, "person.badge.key.fill", "حسابات الموظفين", "دخول الجملة") }
                 }
@@ -207,6 +208,7 @@ struct WSHome: View {
             case .customers: WSCustomersView()
             case .stock: WSInventoryView()
             case .products: WSProductsView()
+            case .report: WSReportView()
             case .settings: WSSettingsView(isAdmin: isAdmin)
             case .users: WSUsersView()
             }

@@ -12,6 +12,8 @@ struct WSLine: Identifiable {
     var purchaseId: Int? = nil
     /// Cost per unit kept from the saved invoice (nil = today's cost of the product, or the shipment's)
     var unitCost: Double? = nil
+    /// Price was filled in for us (the customer's last price or the list price) and nobody has changed it
+    var auto = false
     var total: Double { (wsNumber(qty) ?? 0) * (wsNumber(price) ?? 0) }
 }
 
@@ -43,6 +45,8 @@ struct WSInvoiceEditor: View {
     @State private var busy = false
     @State private var err = ""
     @State private var ready = false
+    /// What this customer paid last time, by product id
+    @State private var lastPrices: [Int: J] = [:]
 
     private var subtotal: Double { lines.reduce(0.0) { $0 + $1.total } }
     private var feeValue: Double { wsNumber(fee) ?? 0 }
@@ -115,6 +119,7 @@ struct WSInvoiceEditor: View {
         .tint(.wsPri)
         .presentationDragIndicator(.visible)
         .task { await prepare() }
+        .onChange(of: customerId) { Task { await loadLast() } }
         .sheet(isPresented: $pickingCustomer) {
             WSCustomerPicker(customers: customers, selected: customerId) { id in
                 Task { await loadCustomers(); customerId = id }
@@ -236,7 +241,8 @@ struct WSInvoiceEditor: View {
             HStack(spacing: 10) {
                 WSStepper(value: line.qty)
                 HStack(spacing: 4) {
-                    TextField("0.000", text: line.price).keyboardType(.decimalPad).monospacedDigit()
+                    TextField("0.000", text: Binding(get: { line.wrappedValue.price }, set: { line.wrappedValue.price = $0; line.wrappedValue.auto = false }))
+                        .keyboardType(.decimalPad).monospacedDigit()
                         .font(.subheadline.weight(.semibold)).multilineTextAlignment(.center)
                     Text("ر.ع").font(.caption2).foregroundStyle(Color.wsSub)
                 }
@@ -244,6 +250,19 @@ struct WSInvoiceEditor: View {
                 .background(Color.wsField, in: Capsule())
                 Spacer(minLength: 0)
                 Text(money(l.total)).font(.system(.headline, design: .rounded)).monospacedDigit()
+            }
+            if let pid = l.productId, let lp = lastPrices[pid] {
+                HStack(spacing: 6) {
+                    Image(systemName: "clock.arrow.circlepath").font(.caption2)
+                    Text("آخر سعر لهالزبون \(money(lp["price"])) · \(lp["number"].string)").monospacedDigit()
+                    Spacer()
+                    if abs((wsNumber(l.price) ?? 0) - lp["price"].double) > 0.0005 {
+                        Button("استخدمه") { line.wrappedValue.price = String(format: "%.3f", lp["price"].double); line.wrappedValue.auto = true }
+                            .font(.caption.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 4)
+                            .background(Color.wsPriSoft, in: Capsule()).foregroundStyle(Color.wsPri)
+                    }
+                }
+                .font(.caption).foregroundStyle(Color.wsSub)
             }
             if prod != nil || !mine.isEmpty {
                 HStack(spacing: 8) {
@@ -375,12 +394,27 @@ struct WSInvoiceEditor: View {
             lines[i].qty = shortNumber((wsNumber(lines[i].qty) ?? 0) + qty)
             return
         }
+        let price = lastPrices[p["id"].int]?["price"].double ?? p["price"].double
         var line = WSLine(productId: p["id"].int, code: p["code"].string, name: p["name"].string, unit: p["unit"].string,
-                          qty: shortNumber(qty), price: String(format: "%.3f", p["price"].double))
+                          qty: shortNumber(qty), price: String(format: "%.3f", price))
+        line.auto = true
         // Oldest shipment that still has some, so profit uses what it really cost
         let open = batches.filter { $0["product_id"].int == p["id"].int && $0["remaining"].double > 0.0005 }
         if open.count == 1 { line.purchaseId = open[0]["id"].int }
         lines.append(line)
+    }
+
+    /// The customer's last prices; lines whose price nobody touched follow them.
+    private func loadLast() async {
+        guard customerId > 0, let r = try? await WSAPI.shared.get("last_prices", ["customer_id": String(customerId)]) else { lastPrices = [:]; return }
+        var m: [Int: J] = [:]
+        for (k, v) in r["prices"].dict { if let id = Int(k) { m[id] = v } }
+        lastPrices = m
+        for i in lines.indices where lines[i].auto {
+            guard let pid = lines[i].productId else { continue }
+            let list = products.first { $0["id"].int == pid }?["price"].double ?? (wsNumber(lines[i].price) ?? 0)
+            lines[i].price = String(format: "%.3f", m[pid]?["price"].double ?? list)
+        }
     }
 
     private func loadCustomers() async {

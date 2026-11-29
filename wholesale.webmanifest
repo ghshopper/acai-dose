@@ -1,0 +1,23 @@
+{
+  "id": "/wholesale",
+  "name": "الجملة · Açaí Distribution",
+  "short_name": "الجملة",
+  "description": "فواتير الجملة، الزباين، المخزون والشحنات",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/wholesale",
+  "scope": "/wholesale",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0E0810",
+  "theme_color": "#470D43",
+  "icons": [
+    { "src": "/assets/ws-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/ws-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/ws-icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "فاتورة جديدة", "url": "/wholesale#new", "icons": [{ "src": "/assets/ws-icon-192.png", "sizes": "192x192" }] },
+    { "name": "التقرير", "url": "/wholesale#report", "icons": [{ "src": "/assets/ws-icon-192.png", "sizes": "192x192" }] }
+  ]
+}
